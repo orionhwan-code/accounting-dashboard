@@ -1,5 +1,8 @@
+"use client";
+
 import { Card } from "./ui";
-import { getStats } from "@/lib/data";
+import { useData } from "@/lib/store";
+import { computeStats } from "@/lib/data";
 
 function Stat({ label, value, sub, accent, icon }) {
   return (
@@ -17,37 +20,14 @@ function Stat({ label, value, sub, accent, icon }) {
 }
 
 export default function StatCards() {
-  const s = getStats();
+  const { data } = useData();
+  const s = computeStats(data);
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <Stat
-        label="이번 주 전체 업무"
-        value={s.done}
-        sub={`/ ${s.total}건 완료`}
-        accent="text-brand-500"
-        icon="📋"
-      />
-      <Stat
-        label="업무 진행률"
-        value={`${s.rate}%`}
-        sub="완료 기준"
-        accent="text-emerald-500"
-        icon="📊"
-      />
-      <Stat
-        label="관리 고객사"
-        value={s.clientsTotal}
-        sub="개사"
-        accent="text-indigo-500"
-        icon="🏢"
-      />
-      <Stat
-        label="마감 임박 신고"
-        value={s.soon}
-        sub="7일 이내"
-        accent="text-rose-500"
-        icon="⏰"
-      />
+      <Stat label="이번 주 전체 업무" value={s.done} sub={`/ ${s.total}건 완료`} accent="text-brand-500" icon="📋" />
+      <Stat label="업무 진행률" value={`${s.rate}%`} sub="완료 기준" accent="text-emerald-500" icon="📊" />
+      <Stat label="관리 고객사" value={s.clientsTotal} sub="개사" accent="text-indigo-500" icon="🏢" />
+      <Stat label="마감 임박 신고" value={s.soon} sub="7일 이내" accent="text-rose-500" icon="⏰" />
     </div>
   );
 }

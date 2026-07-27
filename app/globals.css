@@ -28,3 +28,61 @@ body {
 .bar-anim {
   animation: growBar 0.9s ease-out;
 }
+
+/* ---------- 인라인 편집용 스타일 ---------- */
+.ed-input {
+  width: 100%;
+  font: inherit;
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 3px 7px;
+  line-height: 1.4;
+}
+.ed-input:focus {
+  outline: none;
+  border-color: #3b6fe0;
+  box-shadow: 0 0 0 3px rgba(59, 111, 224, 0.15);
+}
+.ed-num { width: 68px; text-align: right; }
+.ed-select { width: auto; min-width: 84px; cursor: pointer; }
+textarea.ed-input { resize: vertical; }
+
+.ed-del {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ed-del:hover { background: #fecaca; }
+
+.ed-add {
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px dashed #93b4f0;
+  background: #eff5ff;
+  color: #2f57c4;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ed-add:hover { background: #dfeafe; }
+
+/* 편집 모드일 때 편집 가능한 영역 강조 */
+.editing-ring {
+  outline: 1.5px dashed #c7d6f5;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
