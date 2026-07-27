@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-// ⚠️ 비밀번호는 여기서 바꾸세요. (백엔드가 없어 코드에 저장되므로 완벽한 보안은 아닙니다)
-const APP_PASSWORD = "serim2026";
+// ⚠️ 아이디/비밀번호는 여기서 바꾸세요. (백엔드가 없어 코드에 저장되므로 완벽한 보안은 아닙니다)
+const APP_ID = "Jaac";
+const APP_PASSWORD = "jungang2026";
 const AUTH_KEY = "acc-auth";
 const SAVED_ID_KEY = "acc-saved-id";
 
@@ -28,7 +29,7 @@ export default function LoginGate({ children }) {
 
   const submit = (e) => {
     e.preventDefault();
-    if (pw === APP_PASSWORD) {
+    if (id.trim() === APP_ID && pw === APP_PASSWORD) {
       setAuthed(true);
       setErr("");
       try {
@@ -39,7 +40,7 @@ export default function LoginGate({ children }) {
         /* 무시 */
       }
     } else {
-      setErr("비밀번호가 올바르지 않습니다.");
+      setErr("아이디 또는 비밀번호가 올바르지 않습니다.");
     }
   };
 
@@ -58,9 +59,9 @@ export default function LoginGate({ children }) {
       <div className="w-full max-w-sm">
         <div className="text-center mb-6 text-white">
           <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center text-2xl font-black mx-auto mb-3">
-            세림
+            중앙
           </div>
-          <h1 className="text-xl font-bold">세림 회계법인 · 업무관리 보드</h1>
+          <h1 className="text-xl font-bold">중앙 회계법인 · 업무관리 보드</h1>
           <p className="text-white/70 text-sm mt-1">로그인 후 이용하실 수 있습니다.</p>
         </div>
 

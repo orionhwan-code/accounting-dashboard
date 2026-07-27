@@ -5,9 +5,7 @@ import { useEffect, useState } from "react";
 const ITEMS = [
   { id: "summary", label: "요약 대시보드" },
   { id: "audit", label: "감사 진행현황" },
-  { id: "weekly", label: "주간 업무" },
-  { id: "clients", label: "고객사 현황" },
-  { id: "deadlines", label: "세무 마감" },
+  { id: "schedule", label: "스케줄" },
   { id: "notices", label: "공지사항" },
 ];
 
