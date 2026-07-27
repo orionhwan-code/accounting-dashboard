@@ -61,19 +61,6 @@ export default function Header() {
             </div>
           </div>
         </div>
-
-        <nav className="mt-5 flex flex-wrap gap-1.5">
-          {["요약 대시보드", "주간 업무", "고객사 현황", "세무 마감", "공지사항"].map((m, i) => (
-            <span
-              key={m}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                i === 0 ? "bg-white text-brand-700" : "bg-white/10 text-white/85"
-              }`}
-            >
-              {m}
-            </span>
-          ))}
-        </nav>
       </div>
     </header>
   );

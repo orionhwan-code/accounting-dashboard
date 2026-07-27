@@ -8,6 +8,10 @@
   --bg: #f5f7fb;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   padding: 0;
@@ -16,6 +20,10 @@ body {
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
 }
+
+/* 가로 스크롤바 숨김 (모바일 메뉴 바) */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 * {
   box-sizing: border-box;

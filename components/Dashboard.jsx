@@ -2,6 +2,7 @@
 
 import { DataProvider } from "@/lib/store";
 import Header from "./Header";
+import StickyNav from "./StickyNav";
 import StatCards from "./StatCards";
 import StatusBreakdown from "./StatusBreakdown";
 import StaffProgress from "./StaffProgress";
@@ -17,9 +18,10 @@ export default function Dashboard() {
     <DataProvider>
       <main className="min-h-screen pb-16">
         <Header />
+        <StickyNav />
 
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 -mt-4">
-          <section className="mb-5">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-6">
+          <section id="summary" className="scroll-mt-20 mb-5">
             <StatCards />
           </section>
 
@@ -28,17 +30,21 @@ export default function Dashboard() {
             <StaffProgress />
           </section>
 
-          <section className="mb-5">
+          <section id="weekly" className="scroll-mt-20 mb-5">
             <WeeklyTasks />
           </section>
 
-          <section className="grid lg:grid-cols-2 gap-4 mb-5">
-            <Deadlines />
-            <Notices />
+          <section id="clients" className="scroll-mt-20 mb-5">
+            <Clients />
           </section>
 
-          <section className="mb-5">
-            <Clients />
+          <section className="grid lg:grid-cols-2 gap-4 mb-5">
+            <div id="deadlines" className="scroll-mt-20">
+              <Deadlines />
+            </div>
+            <div id="notices" className="scroll-mt-20">
+              <Notices />
+            </div>
           </section>
 
           <section className="mb-5">
