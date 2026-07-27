@@ -1,71 +1,127 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { initialData } from "./data";
+import { auditEngagements } from "./auditData";
+import { scheduleItems } from "./scheduleData";
+import { timesheetRows } from "./timesheetData";
+import { disclosureRows } from "./disclosureData";
+import { overviewRows } from "./overviewData";
 
-const STORAGE_KEY = "acc-dashboard-v1";
+const STORAGE_KEY = "acc-dashboard-v4";
+const POLL_MS = 10000; // 약 10초 간격으로 다른 사람 변경 반영
+const SAVE_DEBOUNCE_MS = 1500;
 const DataContext = createContext(null);
 
+const BASE = {
+  ...initialData,
+  audit: auditEngagements,
+  schedule: scheduleItems,
+  timesheet: timesheetRows,
+  disclosure: disclosureRows,
+  overview: overviewRows,
+};
+
+const merge = (d) => ({ ...BASE, ...d, firm: { ...BASE.firm, ...(d?.firm || {}) } });
+
 export function DataProvider({ children }) {
-  const [data, setData] = useState(initialData);
+  const [data, setData] = useState(BASE);
   const [edit, setEdit] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [sync, setSync] = useState("local"); // local | synced | saving | offline
+  const skipSave = useRef(false);
+  const lastRemote = useRef(null);
+  const editRef = useRef(false);
+  useEffect(() => { editRef.current = edit; }, [edit]);
 
-  // 최초 로드 시 브라우저 저장값 불러오기
+  // 최초 로드: 구글 시트 → 실패 시 브라우저 저장 → 기본값
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        // 기본 구조와 병합 (누락 키 보호)
-        setData({ ...initialData, ...parsed, firm: { ...initialData.firm, ...(parsed.firm || {}) } });
+    (async () => {
+      try {
+        const r = await fetch("/api/data", { cache: "no-store" });
+        const j = await r.json();
+        if (j.ok && j.data) {
+          skipSave.current = true;
+          lastRemote.current = j.updatedAt;
+          setData(merge(j.data));
+          setSync("synced");
+          setLoaded(true);
+          return;
+        }
+        setSync(j.ok ? "synced" : j.reason === "no-url" ? "local" : "offline");
+      } catch (e) {
+        setSync("offline");
       }
-    } catch (e) {
-      /* 저장값이 손상된 경우 초기값 유지 */
-    }
-    setLoaded(true);
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) { skipSave.current = true; setData(merge(JSON.parse(raw))); }
+      } catch (e) { /* 무시 */ }
+      setLoaded(true);
+    })();
   }, []);
 
-  // 변경될 때마다 브라우저에 저장
+  // 변경 저장: 로컬 즉시 + 원격 디바운스
   useEffect(() => {
     if (!loaded) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch (e) {
-      /* 저장 실패 무시 */
-    }
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* 무시 */ }
+    if (skipSave.current) { skipSave.current = false; return; }
+    if (sync === "local") return; // 시트 미연결 상태면 원격 저장 시도 안 함
+    setSync("saving");
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch("/api/data", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data }),
+        });
+        const j = await r.json();
+        if (j.ok) { lastRemote.current = j.updatedAt || lastRemote.current; setSync("synced"); }
+        else setSync(j.reason === "no-url" ? "local" : "offline");
+      } catch (e) { setSync("offline"); }
+    }, SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(t);
   }, [data, loaded]);
 
-  const updateFirm = (key, value) =>
-    setData((d) => ({ ...d, firm: { ...d.firm, [key]: value } }));
+  // 다른 사람 변경 가져오기(편집 중이 아닐 때만)
+  useEffect(() => {
+    const id = setInterval(async () => {
+      if (editRef.current) return;
+      try {
+        const r = await fetch("/api/data", { cache: "no-store" });
+        const j = await r.json();
+        if (j.ok && j.data && j.updatedAt && j.updatedAt !== lastRemote.current) {
+          lastRemote.current = j.updatedAt;
+          skipSave.current = true;
+          setData(merge(j.data));
+          setSync("synced");
+        }
+      } catch (e) { /* 무시 */ }
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, []);
 
+  const updateFirm = (key, value) => setData((d) => ({ ...d, firm: { ...d.firm, [key]: value } }));
   const updateItem = (section, id, key, value) =>
+    setData((d) => ({ ...d, [section]: d[section].map((it) => (it.id === id ? { ...it, [key]: value } : it)) }));
+  const updateNested = (section, id, parentKey, childKey, value) =>
     setData((d) => ({
       ...d,
-      [section]: d[section].map((it) => (it.id === id ? { ...it, [key]: value } : it)),
+      [section]: d[section].map((it) =>
+        it.id === id ? { ...it, [parentKey]: { ...it[parentKey], [childKey]: value } } : it
+      ),
     }));
-
   const addItem = (section, template) =>
-    setData((d) => ({
-      ...d,
-      [section]: [...d[section], { ...template, id: section.charAt(0) + Date.now() }],
-    }));
-
+    setData((d) => ({ ...d, [section]: [...d[section], { ...template, id: section.charAt(0) + Date.now() }] }));
   const removeItem = (section, id) =>
     setData((d) => ({ ...d, [section]: d[section].filter((it) => it.id !== id) }));
-
   const reset = () => {
-    setData(initialData);
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch (e) {
-      /* 무시 */
-    }
+    setData(BASE);
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) { /* 무시 */ }
   };
 
   return (
     <DataContext.Provider
-      value={{ data, edit, setEdit, updateFirm, updateItem, addItem, removeItem, reset, loaded }}
+      value={{ data, edit, setEdit, sync, updateFirm, updateItem, updateNested, addItem, removeItem, reset, loaded }}
     >
       {children}
     </DataContext.Provider>

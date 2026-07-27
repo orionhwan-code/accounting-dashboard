@@ -3,14 +3,23 @@
 import { Card, SectionTitle } from "./ui";
 import { useData } from "@/lib/store";
 import { EditableText, DeleteButton, AddButton } from "./editable";
+import ExcelButton from "./ExcelButton";
+import { downloadExcel } from "@/lib/exportExcel";
 
 export default function Notices() {
   const { data, edit, updateItem, addItem, removeItem } = useData();
   const up = (id, key) => (v) => updateItem("notices", id, key, v);
 
+  const exportXlsx = () =>
+    downloadExcel(
+      "공지사항.xlsx",
+      data.notices.map((n) => ({ 중요: n.important ? "중요" : "", 제목: n.title, 날짜: n.date })),
+      "공지사항"
+    );
+
   return (
     <Card className="p-5">
-      <SectionTitle icon="📢" title="공지사항" desc="법인 내부 알림" />
+      <SectionTitle icon="📢" title="공지사항" desc="법인 내부 알림" right={<ExcelButton onClick={exportXlsx} />} />
       <ul className="divide-y divide-slate-100">
         {data.notices.map((n) => (
           <li key={n.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">

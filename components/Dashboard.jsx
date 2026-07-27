@@ -5,11 +5,14 @@ import Header from "./Header";
 import StickyNav from "./StickyNav";
 import StatCards from "./StatCards";
 import AuditStatus from "./AuditStatus";
+import AuditOverview from "./AuditOverview";
+import Disclosure from "./Disclosure";
 import ScheduleCalendar from "./ScheduleCalendar";
+import Timesheet from "./Timesheet";
+import PersonSheet from "./PersonSheet";
 import StatusBreakdown from "./StatusBreakdown";
 import StaffProgress from "./StaffProgress";
 import Notices from "./Notices";
-import CoreValues from "./CoreValues";
 import EditToolbar from "./EditToolbar";
 
 export default function Dashboard() {
@@ -20,6 +23,10 @@ export default function Dashboard() {
         <StickyNav />
 
         <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-6">
+          <section id="notices" className="scroll-mt-20 mb-5">
+            <Notices />
+          </section>
+
           <section id="summary" className="scroll-mt-20 mb-5">
             <StatCards />
           </section>
@@ -33,16 +40,24 @@ export default function Dashboard() {
             <AuditStatus />
           </section>
 
+          <section id="overview" className="scroll-mt-20 mb-5">
+            <AuditOverview />
+          </section>
+
+          <section id="disclosure" className="scroll-mt-20 mb-5">
+            <Disclosure />
+          </section>
+
           <section id="schedule" className="scroll-mt-20 mb-5">
             <ScheduleCalendar />
           </section>
 
-          <section id="notices" className="scroll-mt-20 mb-5">
-            <Notices />
+          <section id="timesheet" className="scroll-mt-20 mb-5">
+            <Timesheet />
           </section>
 
-          <section className="mb-5">
-            <CoreValues />
+          <section id="person" className="scroll-mt-20 mb-5">
+            <PersonSheet />
           </section>
 
           <footer className="text-center text-xs text-slate-400 mt-8">
