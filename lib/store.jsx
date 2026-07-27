@@ -7,6 +7,7 @@ import { scheduleItems } from "./scheduleData";
 import { timesheetRows } from "./timesheetData";
 import { disclosureRows } from "./disclosureData";
 import { overviewRows } from "./overviewData";
+import { DEFAULT_NAV_ORDER } from "./nav";
 
 const STORAGE_KEY = "acc-dashboard-v4";
 const POLL_MS = 10000; // 약 10초 간격으로 다른 사람 변경 반영
@@ -20,9 +21,22 @@ const BASE = {
   timesheet: timesheetRows,
   disclosure: disclosureRows,
   overview: overviewRows,
+  navOrder: DEFAULT_NAV_ORDER,
 };
 
-const merge = (d) => ({ ...BASE, ...d, firm: { ...BASE.firm, ...(d?.firm || {}) } });
+// 저장된 navOrder에 기본 항목이 빠졌으면 뒤에 채워 넣음(신규 메뉴 보호)
+function normalizeNav(order) {
+  const base = Array.isArray(order) && order.length ? order.filter((id) => DEFAULT_NAV_ORDER.includes(id)) : [];
+  DEFAULT_NAV_ORDER.forEach((id) => { if (!base.includes(id)) base.push(id); });
+  return base;
+}
+
+const merge = (d) => ({
+  ...BASE,
+  ...d,
+  firm: { ...BASE.firm, ...(d?.firm || {}) },
+  navOrder: normalizeNav(d?.navOrder),
+});
 
 export function DataProvider({ children }) {
   const [data, setData] = useState(BASE);
@@ -114,6 +128,29 @@ export function DataProvider({ children }) {
     setData((d) => ({ ...d, [section]: [...d[section], { ...template, id: section.charAt(0) + Date.now() }] }));
   const removeItem = (section, id) =>
     setData((d) => ({ ...d, [section]: d[section].filter((it) => it.id !== id) }));
+
+  // 메뉴 순서 이동 (dir: -1 왼쪽, +1 오른쪽)
+  const moveNav = (id, dir) =>
+    setData((d) => {
+      const arr = [...(d.navOrder || DEFAULT_NAV_ORDER)];
+      const i = arr.indexOf(id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= arr.length) return d;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      return { ...d, navOrder: arr };
+    });
+
+  // 드래그로 fromId 를 toId 위치로 이동
+  const reorderNav = (fromId, toId) =>
+    setData((d) => {
+      const arr = [...(d.navOrder || DEFAULT_NAV_ORDER)];
+      const from = arr.indexOf(fromId);
+      const to = arr.indexOf(toId);
+      if (from < 0 || to < 0 || from === to) return d;
+      arr.splice(from, 1);
+      arr.splice(to, 0, fromId);
+      return { ...d, navOrder: arr };
+    });
   const reset = () => {
     setData(BASE);
     try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) { /* 무시 */ }
@@ -121,7 +158,7 @@ export function DataProvider({ children }) {
 
   return (
     <DataContext.Provider
-      value={{ data, edit, setEdit, sync, updateFirm, updateItem, updateNested, addItem, removeItem, reset, loaded }}
+      value={{ data, edit, setEdit, sync, updateFirm, updateItem, updateNested, addItem, removeItem, moveNav, reorderNav, reset, loaded }}
     >
       {children}
     </DataContext.Provider>
