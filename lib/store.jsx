@@ -21,6 +21,7 @@ const BASE = {
   timesheet: timesheetRows,
   disclosure: disclosureRows,
   overview: overviewRows,
+  timelog: [], // 인별 날짜별 타임시트 항목 {id, person, date, client, work, hours}
   navOrder: DEFAULT_NAV_ORDER,
 };
 

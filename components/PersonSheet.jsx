@@ -10,28 +10,32 @@ import { downloadExcel } from "@/lib/exportExcel";
 
 const num = (n) => (n || 0).toLocaleString("ko-KR");
 
-// fixedPerson 이 주어지면 그 사람 전용 메뉴(드롭다운 없음). 없으면 선택형.
+// fixedPerson 이 주어지면 그 사람 전용 메뉴. 날짜별 타임시트(일자·회사·업무·시간) 입력.
 export default function PersonSheet({ fixedPerson = null }) {
-  const { data, edit, updateNested } = useData();
-  const rows = data.timesheet || [];
+  const { data, edit, updateItem, addItem, removeItem } = useData();
   const [picked, setPicked] = useState(TIMESHEET_PERSONS[0]);
   const person = fixedPerson || picked;
 
-  const personRows = rows.map((r) => ({ id: r.id, name: r.name, est26: r.est26, h: r.hours?.[person] || 0 }));
-  const total = personRows.reduce((s, r) => s + (Number(r.h) || 0), 0);
-  const withHours = personRows.filter((r) => r.h > 0).length;
+  const companies = (data.timesheet || []).map((r) => r.name);
+  const entries = (data.timelog || []).filter((e) => e.person === person);
+  const total = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
+
+  const up = (id, key) => (v) => updateItem("timelog", id, key, v);
+
+  const addRow = () =>
+    addItem("timelog", { person, date: "2026-", client: companies[0] || "", work: "", hours: 0 });
 
   const exportXlsx = () => {
-    const out = personRows.map((r) => ({ 회사명: r.name, "'26예상시간": r.est26, [`${person} 투입시간`]: r.h }));
-    downloadExcel(`인별시트_${person}.xlsx`, out, person);
+    const out = entries.map((e) => ({ 일자: e.date, 성명: person, 회사명: e.client, 업무구분: e.work, "투입시간(h)": e.hours }));
+    downloadExcel(`인별타임시트_${person}.xlsx`, out, person);
   };
 
   return (
     <Card className="p-5">
       <SectionTitle
         icon="🧑‍💼"
-        title={fixedPerson ? `${person} 시트` : "인별 시트"}
-        desc="회사별 투입시간 직접 입력 (타임시트 집계에 자동 연동)"
+        title={fixedPerson ? `${person} 타임시트` : "인별 타임시트"}
+        desc="날짜별 투입시간 입력 (일자·회사·업무·시간) → 타임시트 집계에 자동 합산"
         right={
           <div className="flex items-center gap-2">
             <ExcelButton onClick={exportXlsx} />
@@ -50,47 +54,70 @@ export default function PersonSheet({ fixedPerson = null }) {
           <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{num(total)} h</div>
         </div>
         <div className="rounded-xl bg-slate-50 px-4 py-3 flex-1">
-          <div className="text-xs text-slate-500">입력한 회사 수</div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{withHours} 개사</div>
+          <div className="text-xs text-slate-500">입력 건수</div>
+          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{entries.length} 건</div>
         </div>
       </div>
 
       {!edit && (
         <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-3">
-          입력하려면 우측 하단 <b>"편집하기"</b>를 켜세요. 켜면 아래 "{person} 투입시간" 칸에 숫자를 바로 입력할 수 있어요.
+          입력하려면 우측 하단 <b>"편집하기"</b>를 켠 뒤 <b>+ 행 추가</b>로 날짜별 업무를 기록하세요.
         </p>
       )}
 
       <div className="overflow-x-auto -mx-1">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm" style={{ minWidth: 560 }}>
           <thead>
             <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+              <th className="font-medium py-2 px-2 whitespace-nowrap">일자</th>
               <th className="font-medium py-2 px-2">회사명</th>
-              <th className="font-medium py-2 px-2 text-right">'26예상시간</th>
-              <th className="font-medium py-2 px-2 text-right">{person} 투입시간</th>
+              <th className="font-medium py-2 px-2">업무구분</th>
+              <th className="font-medium py-2 px-2 text-right whitespace-nowrap">투입시간(h)</th>
+              {edit && <th className="py-2 px-2"></th>}
             </tr>
           </thead>
           <tbody>
-            {personRows.map((r) => (
-              <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50/70">
-                <td className="py-2 px-2 font-medium text-slate-700">{r.name}</td>
-                <td className="py-2 px-2 text-right tabular-nums text-slate-400">{num(r.est26)}</td>
-                <td className="py-2 px-2 text-right tabular-nums text-slate-700 font-semibold">
-                  {edit ? <EditableNumber value={r.h} edit={edit} onChange={(v) => updateNested("timesheet", r.id, "hours", person, v)} /> : num(r.h)}
+            {entries.map((e) => (
+              <tr key={e.id} className="border-b border-slate-50 hover:bg-slate-50/70">
+                <td className="py-2 px-2 whitespace-nowrap tabular-nums">
+                  {edit ? <input className="ed-input !w-28 !text-sm" value={e.date} placeholder="2026-07-01" onChange={(ev) => up(e.id, "date")(ev.target.value)} /> : (e.date || "–")}
                 </td>
+                <td className="py-2 px-2">
+                  {edit ? (
+                    <select className="ed-input ed-select !text-sm" value={e.client} onChange={(ev) => up(e.id, "client")(ev.target.value)}>
+                      <option value="">(선택)</option>
+                      {companies.map((c) => <option key={c} value={c}>{c}</option>)}
+                      {e.client && !companies.includes(e.client) && <option value={e.client}>{e.client}</option>}
+                    </select>
+                  ) : (e.client || "–")}
+                </td>
+                <td className="py-2 px-2">
+                  {edit ? <input className="ed-input !text-sm" value={e.work} placeholder="예: 기말감사, 재고실사" onChange={(ev) => up(e.id, "work")(ev.target.value)} /> : (e.work || "–")}
+                </td>
+                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-700">
+                  {edit ? <EditableNumber value={e.hours} edit={edit} onChange={up(e.id, "hours")} /> : num(e.hours)}
+                </td>
+                {edit && <td className="py-2 px-2"><button onClick={() => removeItem("timelog", e.id)} className="ed-del">×</button></td>}
               </tr>
             ))}
+            {entries.length === 0 && (
+              <tr><td colSpan={edit ? 5 : 4} className="py-6 text-center text-slate-400 text-sm">입력된 항목이 없습니다.</td></tr>
+            )}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-slate-200 font-bold text-slate-700">
-              <td className="py-2 px-2">합계</td>
-              <td className="py-2 px-2 text-right tabular-nums">{num(personRows.reduce((s, r) => s + (r.est26 || 0), 0))}</td>
+              <td className="py-2 px-2" colSpan={3}>합계</td>
               <td className="py-2 px-2 text-right tabular-nums">{num(total)}</td>
+              {edit && <td></td>}
             </tr>
           </tfoot>
         </table>
       </div>
-      <p className="text-xs text-slate-400 mt-4">여기 입력한 시간은 "타임시트 집계"의 {person} 열에 자동 반영됩니다.</p>
+
+      {edit && (
+        <button onClick={addRow} className="ed-add">+ 행 추가 ({person})</button>
+      )}
+      <p className="text-xs text-slate-400 mt-3">여기 입력한 시간은 회사명 기준으로 "타임시트 집계"의 {person} 열에 자동 합산됩니다.</p>
     </Card>
   );
 }

@@ -69,7 +69,7 @@ export default function StickyNav() {
                   title="드래그해서 원하는 위치로 옮기세요"
                 >
                   <button onClick={() => moveNav(id, -1)} className="px-1.5 py-1 text-slate-400 hover:bg-slate-100 hover:text-brand-500" title="왼쪽으로">◀</button>
-                  <span className="px-2 py-1 text-xs font-medium text-slate-600 whitespace-nowrap select-none">⠿ {label}</span>
+                  <button onClick={go(id)} className="px-2 py-1 text-xs font-medium text-slate-600 whitespace-nowrap select-none cursor-pointer hover:text-brand-600" title="이 섹션으로 이동">⠿ {label}</button>
                   <button onClick={() => moveNav(id, 1)} className="px-1.5 py-1 text-slate-400 hover:bg-slate-100 hover:text-brand-500" title="오른쪽으로">▶</button>
                 </span>
               );

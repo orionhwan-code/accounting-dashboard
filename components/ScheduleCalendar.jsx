@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { Card, SectionTitle } from "./ui";
 import { useData } from "@/lib/store";
 import { scheduleOwners } from "@/lib/scheduleData";
-import { EditableText, EditableSelect, DeleteButton, AddButton } from "./editable";
 import ExcelButton from "./ExcelButton";
 import { downloadExcel } from "@/lib/exportExcel";
 
@@ -25,8 +24,7 @@ export default function ScheduleCalendar() {
   const items = data.schedule || [];
   const [ym, setYm] = useState({ y: 2026, m: 7 });
 
-  const allOwners = Array.from(new Set([...ORDER, ...scheduleOwners(items)]));
-  const ownersInData = allOwners.filter((o) => items.some((i) => i.owner === o) || ORDER.includes(o));
+  const ownersInData = Array.from(new Set([...ORDER, ...scheduleOwners(items)]));
   const [active, setActive] = useState(() => new Set(ownersInData));
   const toggle = (o) => setActive((p) => { const n = new Set(p); n.has(o) ? n.delete(o) : n.add(o); return n; });
 
@@ -36,31 +34,26 @@ export default function ScheduleCalendar() {
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
+  // (owner|date) -> [{id, task}]
   const map = useMemo(() => {
     const mm = {};
-    items.forEach((it) => { (mm[`${it.owner}|${it.date}`] = mm[`${it.owner}|${it.date}`] || []).push(it.task); });
+    items.forEach((it) => { (mm[`${it.owner}|${it.date}`] = mm[`${it.owner}|${it.date}`] || []).push(it); });
     return mm;
   }, [items]);
 
-  const monthItems = items.filter((it) => it.date.startsWith(monthStr));
-  const monthCount = monthItems.filter((it) => active.has(it.owner)).length;
-
+  const monthCount = items.filter((it) => it.date.startsWith(monthStr) && active.has(it.owner)).length;
   const move = (d) => setYm((c) => { let mm = c.m + d, yy = c.y; if (mm < 1) { mm = 12; yy -= 1; } if (mm > 12) { mm = 1; yy += 1; } return { y: yy, m: mm }; });
-
   const shownOwners = ownersInData.filter((o) => active.has(o));
   const dow = (d) => new Date(y, m - 1, d).getDay();
-  const up = (id, key) => (v) => updateItem("schedule", id, key, v);
 
   const exportXlsx = () => {
-    const out = [...items]
-      .sort((a, b) => (a.date < b.date ? -1 : 1))
-      .map((it) => ({ 날짜: it.date, 담당자: it.owner, 내용: it.task }));
+    const out = [...items].sort((a, b) => (a.date < b.date ? -1 : 1)).map((it) => ({ 날짜: it.date, 담당자: it.owner, 내용: it.task }));
     downloadExcel("감사스케줄.xlsx", out, "스케줄");
   };
 
   return (
     <Card className="p-5">
-      <SectionTitle icon="📆" title="감사 스케줄 캘린더" desc="담당자(행) × 날짜(열) 가로형 일정표"
+      <SectionTitle icon="📆" title="감사 스케줄 캘린더" desc={edit ? "칸을 클릭해 바로 입력·수정하고, + 로 일정을 추가하세요" : "담당자(행) × 날짜(열) 가로형 일정표"}
         right={
           <div className="flex items-center gap-2">
             <ExcelButton onClick={exportXlsx} />
@@ -85,14 +78,14 @@ export default function ScheduleCalendar() {
       </div>
 
       <div className="overflow-x-auto border border-slate-100 rounded-xl">
-        <table className="border-collapse" style={{ minWidth: 120 + days.length * 92 }}>
+        <table className="border-collapse" style={{ minWidth: 120 + days.length * (edit ? 108 : 92) }}>
           <thead>
             <tr>
               <th className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-500 w-[120px] min-w-[120px]">담당자</th>
               {days.map((d) => {
                 const w = dow(d);
                 return (
-                  <th key={d} className={`border-b border-slate-100 px-1 py-1.5 text-center min-w-[92px] ${w === 0 ? "bg-rose-50" : w === 6 ? "bg-blue-50" : "bg-slate-50/60"}`}>
+                  <th key={d} className={`border-b border-slate-100 px-1 py-1.5 text-center ${w === 0 ? "bg-rose-50" : w === 6 ? "bg-blue-50" : "bg-slate-50/60"}`} style={{ minWidth: edit ? 108 : 92 }}>
                     <div className={`text-sm font-bold ${w === 0 ? "text-rose-500" : w === 6 ? "text-blue-500" : "text-slate-600"}`}>{d}</div>
                     <div className="text-[10px] text-slate-400">{WEEK[w]}</div>
                   </th>
@@ -110,11 +103,33 @@ export default function ScheduleCalendar() {
                   </td>
                   {days.map((d) => {
                     const w = dow(d);
-                    const tasks = map[`${o}|${monthStr}-${pad(d)}`] || [];
+                    const key = `${o}|${monthStr}-${pad(d)}`;
+                    const cell = map[key] || [];
                     return (
-                      <td key={d} className={`border-b border-l border-slate-50 p-1 min-w-[92px] ${w === 0 || w === 6 ? "bg-slate-50/40" : ""}`}>
+                      <td key={d} className={`border-b border-l border-slate-50 p-1 align-top ${w === 0 || w === 6 ? "bg-slate-50/40" : ""}`} style={{ minWidth: edit ? 108 : 92 }}>
                         <div className="space-y-1">
-                          {tasks.map((t, i) => <div key={i} className={`text-[10px] leading-tight px-1.5 py-1 rounded ${st.chip}`} title={t}>{t}</div>)}
+                          {cell.map((it) =>
+                            edit ? (
+                              <div key={it.id} className="flex items-start gap-0.5">
+                                <textarea
+                                  rows={2}
+                                  className={`ed-input !text-[10px] !leading-tight !px-1 !py-0.5 ${st.chip}`}
+                                  value={it.task}
+                                  onChange={(e) => updateItem("schedule", it.id, "task", e.target.value)}
+                                />
+                                <button onClick={() => removeItem("schedule", it.id)} className="text-rose-400 hover:text-rose-600 text-xs leading-none mt-0.5" title="삭제">×</button>
+                              </div>
+                            ) : (
+                              <div key={it.id} className={`text-[10px] leading-tight px-1.5 py-1 rounded ${st.chip}`} title={it.task}>{it.task}</div>
+                            )
+                          )}
+                          {edit && (
+                            <button
+                              onClick={() => addItem("schedule", { owner: o, date: `${monthStr}-${pad(d)}`, task: "" })}
+                              className="w-full text-[11px] text-slate-400 hover:text-brand-500 hover:bg-brand-50 rounded py-0.5"
+                              title={`${o} · ${m}/${d} 일정 추가`}
+                            >+ 추가</button>
+                          )}
                         </div>
                       </td>
                     );
@@ -126,26 +141,7 @@ export default function ScheduleCalendar() {
         </table>
       </div>
 
-      {/* 편집 모드: 이 달 일정 편집 */}
-      {edit && (
-        <div className="mt-5 border-t border-slate-100 pt-4">
-          <p className="text-sm font-bold text-slate-700 mb-2">✏️ {y}년 {m}월 일정 편집</p>
-          <div className="space-y-2">
-            {monthItems.map((it) => (
-              <div key={it.id} className="flex items-center gap-2 flex-wrap">
-                <EditableSelect value={it.owner} edit={true} options={ownersInData} onChange={up(it.id, "owner")} />
-                <EditableText value={it.date} edit={true} onChange={up(it.id, "date")} inputClassName="!w-32 !text-sm" />
-                <input className="ed-input !text-sm flex-1 min-w-[160px]" value={it.task} onChange={(e) => up(it.id, "task")(e.target.value)} />
-                <DeleteButton onClick={() => removeItem("schedule", it.id)} />
-              </div>
-            ))}
-            {monthItems.length === 0 && <p className="text-xs text-slate-400">이 달 일정이 없습니다. 아래 버튼으로 추가하세요.</p>}
-          </div>
-          <AddButton onClick={() => addItem("schedule", { owner: ORDER[0], date: `${monthStr}-01`, task: "새 일정" })}>+ {m}월 일정 추가</AddButton>
-        </div>
-      )}
-
-      <p className="text-xs text-slate-400 mt-3">총 {items.length}건 · 좌우로 스크롤하여 날짜 확인 · 담당자 칩으로 행 표시/숨김{edit ? " · 아래에서 이 달 일정 편집" : ""}</p>
+      <p className="text-xs text-slate-400 mt-3">총 {items.length}건 · 좌우로 스크롤하여 날짜 확인 · 담당자 칩으로 행 표시/숨김{edit ? " · 칸을 직접 수정하거나 + 로 추가" : ""}</p>
     </Card>
   );
 }
