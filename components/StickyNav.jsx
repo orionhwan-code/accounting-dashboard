@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 const ITEMS = [
   { id: "summary", label: "요약 대시보드" },
+  { id: "audit", label: "감사 진행현황" },
   { id: "weekly", label: "주간 업무" },
   { id: "clients", label: "고객사 현황" },
   { id: "deadlines", label: "세무 마감" },
@@ -41,10 +42,19 @@ export default function StickyNav() {
     setActive(id);
   };
 
+  const logout = () => {
+    try {
+      window.localStorage.removeItem("acc-auth");
+    } catch (e) {
+      /* 무시 */
+    }
+    window.location.reload();
+  };
+
   return (
     <div className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-slate-200">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8">
-        <nav className="flex gap-1 overflow-x-auto py-2.5 no-scrollbar">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 flex items-center gap-2">
+        <nav className="flex gap-1 overflow-x-auto py-2.5 no-scrollbar flex-1">
           {ITEMS.map((it) => (
             <a
               key={it.id}
@@ -58,6 +68,12 @@ export default function StickyNav() {
             </a>
           ))}
         </nav>
+        <button
+          onClick={logout}
+          className="shrink-0 text-xs text-slate-400 hover:text-slate-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 whitespace-nowrap"
+        >
+          로그아웃
+        </button>
       </div>
     </div>
   );

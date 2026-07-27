@@ -4,6 +4,7 @@ import { DataProvider } from "@/lib/store";
 import Header from "./Header";
 import StickyNav from "./StickyNav";
 import StatCards from "./StatCards";
+import AuditStatus from "./AuditStatus";
 import StatusBreakdown from "./StatusBreakdown";
 import StaffProgress from "./StaffProgress";
 import WeeklyTasks from "./WeeklyTasks";
@@ -28,6 +29,10 @@ export default function Dashboard() {
           <section className="grid lg:grid-cols-2 gap-4 mb-5">
             <StatusBreakdown />
             <StaffProgress />
+          </section>
+
+          <section id="audit" className="scroll-mt-20 mb-5">
+            <AuditStatus />
           </section>
 
           <section id="weekly" className="scroll-mt-20 mb-5">
