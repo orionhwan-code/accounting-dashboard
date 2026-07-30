@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const p = await b.newPage({ viewport:{width:1200,height:760}, deviceScaleFactor:2 });
+const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+await p.goto('http://localhost:3000',{waitUntil:'networkidle'}); await p.waitForTimeout(700);
+await p.locator('input[placeholder="Employee ID"]').fill('Jaac');
+await p.locator('input[type="password"]').fill('jungang2026');
+await p.getByRole('button',{name:'로그인'}).click(); await p.waitForTimeout(1000);
+await p.getByRole('link',{name:'스케줄',exact:true}).click(); await p.waitForTimeout(1000);
+const sl = await p.locator('section#schedule div.overflow-x-auto').first().evaluate(el=>el.scrollLeft);
+console.log('캘린더 가로 스크롤위치:', Math.round(sl), '(0보다 크면 오늘로 이동됨)');
+await p.locator('section#schedule').screenshot({path:'/home/claude/n_sched2.png'});
+console.log('errors:', errs.length?errs.join(' | '):'none');
+await b.close();

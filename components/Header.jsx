@@ -1,11 +1,26 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useData } from "@/lib/store";
 import { EditableText } from "./editable";
+
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
 export default function Header() {
   const { data, edit, updateFirm } = useData();
   const { firm } = data;
+
+  // 오른쪽 상단 날짜: 실제 오늘 날짜로 자동 표시
+  const [today, setToday] = useState(firm.dateLabel || "");
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setToday(`${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`);
+    };
+    tick();
+    const id = setInterval(tick, 60000); // 자정 넘어가면 자동 갱신
+    return () => clearInterval(id);
+  }, []);
 
   return (
     <header className="bg-gradient-to-r from-brand-700 to-brand-500 text-white">
@@ -51,14 +66,7 @@ export default function Header() {
           </div>
           <div className="text-right">
             <div className="text-xs text-white/60">오늘</div>
-            <div className="text-sm font-semibold">
-              <EditableText
-                value={firm.dateLabel}
-                onChange={(v) => updateFirm("dateLabel", v)}
-                edit={edit}
-                inputClassName="!text-slate-900 !w-44"
-              />
-            </div>
+            <div className="text-sm font-semibold tabular-nums">{today}</div>
           </div>
         </div>
       </div>

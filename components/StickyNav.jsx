@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useData } from "@/lib/store";
 import { NAV_LABELS, DEFAULT_NAV_ORDER } from "@/lib/nav";
 
@@ -11,14 +11,23 @@ const SYNC_LABEL = {
   local: { t: "브라우저 저장", c: "text-slate-500 bg-slate-100" },
 };
 
-const NAV_OFFSET = 60;
-
 export default function StickyNav() {
   const { data, edit, sync, moveNav, reorderNav } = useData();
   const order = data.navOrder && data.navOrder.length ? data.navOrder : DEFAULT_NAV_ORDER;
   const [active, setActive] = useState(order[0]);
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
+  const barRef = useRef(null);
+  const [barH, setBarH] = useState(64);
+
+  // 메뉴바(2줄일 수 있음) 실제 높이 측정 → 스크롤 보정에 사용
+  useEffect(() => {
+    const measure = () => setBarH(barRef.current ? barRef.current.offsetHeight : 64);
+    measure();
+    window.addEventListener("resize", measure);
+    const t = setTimeout(measure, 300);
+    return () => { window.removeEventListener("resize", measure); clearTimeout(t); };
+  }, [order.join(","), edit]);
 
   useEffect(() => {
     const sections = order.map((id) => document.getElementById(id)).filter(Boolean);
@@ -28,17 +37,17 @@ export default function StickyNav() {
         const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (vis[0]) setActive(vis[0].target.id);
       },
-      { rootMargin: `-${NAV_OFFSET}px 0px -55% 0px`, threshold: 0 }
+      { rootMargin: `-${barH + 4}px 0px -55% 0px`, threshold: 0 }
     );
     sections.forEach((s) => observer.observe(s));
     return () => observer.disconnect();
-  }, [order.join(",")]);
+  }, [order.join(","), barH]);
 
   const go = (id) => (e) => {
     e.preventDefault();
     const el = document.getElementById(id);
     if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - NAV_OFFSET + 4, behavior: "smooth" });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - barH - 6, behavior: "smooth" });
     setActive(id);
   };
 
@@ -50,9 +59,9 @@ export default function StickyNav() {
   const s = SYNC_LABEL[sync] || SYNC_LABEL.local;
 
   return (
-    <div className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-slate-200">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 flex items-center gap-2">
-        <nav className="flex gap-1 overflow-x-auto py-2.5 no-scrollbar flex-1">
+    <div ref={barRef} className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 flex items-start gap-2 py-2">
+        <nav className="flex flex-wrap gap-1.5 flex-1">
           {order.map((id) => {
             const label = NAV_LABELS[id] || id;
             if (edit) {
@@ -65,7 +74,7 @@ export default function StickyNav() {
                   onDragEnd={() => { setDragId(null); setOverId(null); }}
                   onDragOver={(e) => { e.preventDefault(); if (overId !== id) setOverId(id); }}
                   onDrop={(e) => { e.preventDefault(); if (dragId && dragId !== id) reorderNav(dragId, id); setDragId(null); setOverId(null); }}
-                  className={`inline-flex items-center rounded-lg border bg-white overflow-hidden shrink-0 cursor-grab active:cursor-grabbing ${isOver ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200"} ${dragId === id ? "opacity-40" : ""}`}
+                  className={`inline-flex items-center rounded-lg border bg-white overflow-hidden cursor-grab active:cursor-grabbing ${isOver ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200"} ${dragId === id ? "opacity-40" : ""}`}
                   title="드래그해서 원하는 위치로 옮기세요"
                 >
                   <button onClick={() => moveNav(id, -1)} className="px-1.5 py-1 text-slate-400 hover:bg-slate-100 hover:text-brand-500" title="왼쪽으로">◀</button>
@@ -79,8 +88,8 @@ export default function StickyNav() {
                 key={id}
                 href={`#${id}`}
                 onClick={go(id)}
-                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition shrink-0 ${
-                  active === id ? "bg-brand-500 text-white" : "text-slate-500 hover:bg-slate-100"
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition ${
+                  active === id ? "bg-brand-500 text-white" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
                 {label}
@@ -88,14 +97,16 @@ export default function StickyNav() {
             );
           })}
         </nav>
-        <span className={`shrink-0 hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${s.c}`} title="데이터 동기화 상태">
-          ● {s.t}
-        </span>
-        <button onClick={logout} className="shrink-0 text-xs text-slate-400 hover:text-slate-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 whitespace-nowrap">
-          로그아웃
-        </button>
+        <div className="flex items-center gap-2 shrink-0 mt-0.5">
+          <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${s.c}`} title="데이터 동기화 상태">
+            ● {s.t}
+          </span>
+          <button onClick={logout} className="text-xs text-slate-400 hover:text-slate-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 whitespace-nowrap">
+            로그아웃
+          </button>
+        </div>
       </div>
-      {edit && <div className="max-w-6xl mx-auto px-5 sm:px-8 pb-2 text-[11px] text-slate-400">메뉴를 <b>드래그</b>해서 원하는 위치로 옮기거나, ◀ ▶ 로 한 칸씩 이동할 수 있어요 (자동 저장)</div>}
+      {edit && <div className="max-w-6xl mx-auto px-5 sm:px-8 pb-2 text-[11px] text-slate-400">메뉴를 <b>드래그</b>하거나 ◀ ▶ 로 순서를 바꿀 수 있어요 · 라벨을 누르면 해당 화면으로 이동 (자동 저장)</div>}
     </div>
   );
 }

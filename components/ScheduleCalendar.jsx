@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, SectionTitle } from "./ui";
 import { useData } from "@/lib/store";
 import { scheduleOwners } from "@/lib/scheduleData";
@@ -23,6 +23,16 @@ export default function ScheduleCalendar() {
   const { data, edit, updateItem, addItem, removeItem } = useData();
   const items = data.schedule || [];
   const [ym, setYm] = useState({ y: 2026, m: 7 });
+  const [todayStr, setTodayStr] = useState(null);
+  const scrollRef = useRef(null);
+
+  // 처음 열 때 오늘이 속한 달로 이동 + 오늘 날짜 강조
+  useEffect(() => {
+    const d = new Date();
+    setYm({ y: d.getFullYear(), m: d.getMonth() + 1 });
+    const p2 = (n) => String(n).padStart(2, "0");
+    setTodayStr(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`);
+  }, []);
 
   const ownersInData = Array.from(new Set([...ORDER, ...scheduleOwners(items)]));
   const [active, setActive] = useState(() => new Set(ownersInData));
@@ -33,6 +43,15 @@ export default function ScheduleCalendar() {
   const monthStr = `${y}-${pad(m)}`;
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+  // 오늘이 이번 달이면 오늘 칸이 보이도록 가로 스크롤
+  useEffect(() => {
+    if (!todayStr || !todayStr.startsWith(monthStr)) return;
+    const day = parseInt(todayStr.slice(8), 10);
+    const colW = edit ? 108 : 92;
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = Math.max(0, 120 + (day - 1) * colW - el.clientWidth / 2 + colW / 2);
+  }, [todayStr, monthStr, edit, daysInMonth]);
 
   // (owner|date) -> [{id, task}]
   const map = useMemo(() => {
@@ -77,17 +96,18 @@ export default function ScheduleCalendar() {
         <span className="text-xs text-slate-400 self-center ml-1">이 달 {monthCount}건</span>
       </div>
 
-      <div className="overflow-x-auto border border-slate-100 rounded-xl">
+      <div ref={scrollRef} className="overflow-x-auto border border-slate-100 rounded-xl">
         <table className="border-collapse" style={{ minWidth: 120 + days.length * (edit ? 108 : 92) }}>
           <thead>
             <tr>
               <th className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-500 w-[120px] min-w-[120px]">담당자</th>
               {days.map((d) => {
                 const w = dow(d);
+                const isToday = todayStr === `${monthStr}-${pad(d)}`;
                 return (
-                  <th key={d} className={`border-b border-slate-100 px-1 py-1.5 text-center ${w === 0 ? "bg-rose-50" : w === 6 ? "bg-blue-50" : "bg-slate-50/60"}`} style={{ minWidth: edit ? 108 : 92 }}>
-                    <div className={`text-sm font-bold ${w === 0 ? "text-rose-500" : w === 6 ? "text-blue-500" : "text-slate-600"}`}>{d}</div>
-                    <div className="text-[10px] text-slate-400">{WEEK[w]}</div>
+                  <th key={d} className={`border-b border-slate-100 px-1 py-1.5 text-center ${isToday ? "bg-brand-100 ring-1 ring-brand-400" : w === 0 ? "bg-rose-50" : w === 6 ? "bg-blue-50" : "bg-slate-50/60"}`} style={{ minWidth: edit ? 108 : 92 }}>
+                    <div className={`text-sm font-bold ${isToday ? "text-brand-700" : w === 0 ? "text-rose-500" : w === 6 ? "text-blue-500" : "text-slate-600"}`}>{d}</div>
+                    <div className={`text-[10px] ${isToday ? "text-brand-600 font-semibold" : "text-slate-400"}`}>{isToday ? "오늘" : WEEK[w]}</div>
                   </th>
                 );
               })}
@@ -103,10 +123,11 @@ export default function ScheduleCalendar() {
                   </td>
                   {days.map((d) => {
                     const w = dow(d);
+                    const isToday = todayStr === `${monthStr}-${pad(d)}`;
                     const key = `${o}|${monthStr}-${pad(d)}`;
                     const cell = map[key] || [];
                     return (
-                      <td key={d} className={`border-b border-l border-slate-50 p-1 align-top ${w === 0 || w === 6 ? "bg-slate-50/40" : ""}`} style={{ minWidth: edit ? 108 : 92 }}>
+                      <td key={d} className={`border-b border-l border-slate-50 p-1 align-top ${isToday ? "bg-brand-50/60" : w === 0 || w === 6 ? "bg-slate-50/40" : ""}`} style={{ minWidth: edit ? 108 : 92 }}>
                         <div className="space-y-1">
                           {cell.map((it) =>
                             edit ? (
