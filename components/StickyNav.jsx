@@ -61,7 +61,7 @@ export default function StickyNav() {
   return (
     <div ref={barRef} className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 flex items-start gap-2 py-2">
-        <nav className="flex flex-wrap gap-1.5 flex-1">
+        <nav className="flex gap-1.5 flex-1 flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible">
           {order.map((id) => {
             const label = NAV_LABELS[id] || id;
             if (edit) {
@@ -74,7 +74,7 @@ export default function StickyNav() {
                   onDragEnd={() => { setDragId(null); setOverId(null); }}
                   onDragOver={(e) => { e.preventDefault(); if (overId !== id) setOverId(id); }}
                   onDrop={(e) => { e.preventDefault(); if (dragId && dragId !== id) reorderNav(dragId, id); setDragId(null); setOverId(null); }}
-                  className={`inline-flex items-center rounded-lg border bg-white overflow-hidden cursor-grab active:cursor-grabbing ${isOver ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200"} ${dragId === id ? "opacity-40" : ""}`}
+                  className={`inline-flex items-center rounded-lg border bg-white overflow-hidden cursor-grab active:cursor-grabbing shrink-0 ${isOver ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200"} ${dragId === id ? "opacity-40" : ""}`}
                   title="드래그해서 원하는 위치로 옮기세요"
                 >
                   <button onClick={() => moveNav(id, -1)} className="px-1.5 py-1 text-slate-400 hover:bg-slate-100 hover:text-brand-500" title="왼쪽으로">◀</button>
@@ -88,7 +88,7 @@ export default function StickyNav() {
                 key={id}
                 href={`#${id}`}
                 onClick={go(id)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition shrink-0 ${
                   active === id ? "bg-brand-500 text-white" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >

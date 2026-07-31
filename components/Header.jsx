@@ -24,7 +24,7 @@ export default function Header() {
 
   return (
     <header className="bg-gradient-to-r from-brand-700 to-brand-500 text-white">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-6">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-4 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center text-xl font-black shrink-0">
