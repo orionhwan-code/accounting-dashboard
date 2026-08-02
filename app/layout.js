@@ -1,14 +1,34 @@
 import "./globals.css";
+import PWARegister from "@/components/PWARegister";
 
 export const metadata = {
   title: "중앙 회계법인 · 업무관리 보드",
-  description: "회계법인 주간 업무 · 고객사 기장 현황 · 세무 신고 마감 관리 대시보드",
+  description: "감사 진행현황 · 스케줄 · 타임시트 관리 대시보드",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "중앙보드",
+  },
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
+};
+
+export const viewport = {
+  themeColor: "#2f57c4",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        {children}
+        <PWARegister />
+      </body>
     </html>
   );
 }

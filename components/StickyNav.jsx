@@ -12,8 +12,10 @@ const SYNC_LABEL = {
 };
 
 export default function StickyNav() {
-  const { data, edit, sync, moveNav, reorderNav } = useData();
-  const order = data.navOrder && data.navOrder.length ? data.navOrder : DEFAULT_NAV_ORDER;
+  const { data, edit, sync, moveNav, reorderNav, role } = useData();
+  const isAdmin = role === "super" || role === "admin";
+  let order = data.navOrder && data.navOrder.length ? data.navOrder : DEFAULT_NAV_ORDER;
+  if (!isAdmin) order = order.filter((id) => id !== "users");
   const [active, setActive] = useState(order[0]);
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);

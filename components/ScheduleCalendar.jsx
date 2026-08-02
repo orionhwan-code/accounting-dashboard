@@ -8,13 +8,13 @@ import ExcelButton from "./ExcelButton";
 import { downloadExcel } from "@/lib/exportExcel";
 
 const OWNER_STYLE = {
-  고병현: { chip: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
-  김대환: { chip: "bg-violet-100 text-violet-800", dot: "bg-violet-500" },
-  연준호: { chip: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
-  공지사항: { chip: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
-  "미확정 스케줄": { chip: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
+  고병현: { chip: "bg-blue-100 text-blue-800", dot: "bg-blue-500", pill: "bg-blue-100 text-blue-800", accent: "#3b82f6", rowTint: "bg-blue-50/30" },
+  김대환: { chip: "bg-violet-100 text-violet-800", dot: "bg-violet-500", pill: "bg-violet-100 text-violet-800", accent: "#8b5cf6", rowTint: "bg-violet-50/30" },
+  연준호: { chip: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500", pill: "bg-emerald-100 text-emerald-800", accent: "#10b981", rowTint: "bg-emerald-50/30" },
+  공지사항: { chip: "bg-rose-100 text-rose-800", dot: "bg-rose-500", pill: "bg-rose-100 text-rose-800", accent: "#f43f5e", rowTint: "bg-rose-50/30" },
+  "미확정 스케줄": { chip: "bg-amber-100 text-amber-800", dot: "bg-amber-500", pill: "bg-amber-100 text-amber-800", accent: "#f59e0b", rowTint: "bg-amber-50/30" },
 };
-const fallback = { chip: "bg-slate-100 text-slate-700", dot: "bg-slate-400" };
+const fallback = { chip: "bg-slate-100 text-slate-700", dot: "bg-slate-400", pill: "bg-slate-100 text-slate-700", accent: "#94a3b8", rowTint: "" };
 const styleOf = (o) => OWNER_STYLE[o] || fallback;
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const ORDER = ["고병현", "김대환", "연준호", "공지사항", "미확정 스케줄"];
@@ -117,9 +117,9 @@ export default function ScheduleCalendar() {
             {shownOwners.map((o) => {
               const st = styleOf(o);
               return (
-                <tr key={o} className="align-top">
-                  <td className="sticky left-0 z-10 bg-white border-r border-b border-slate-200 px-3 py-2 w-[120px] min-w-[120px]">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700"><span className={`w-2 h-2 rounded-full ${st.dot}`} />{o}</span>
+                <tr key={o} className={`align-top ${st.rowTint}`}>
+                  <td className="sticky left-0 z-10 bg-white border-r border-b border-slate-200 px-2 py-2 w-[120px] min-w-[120px]" style={{ borderLeft: `4px solid ${st.accent}` }}>
+                    <span className={`inline-flex items-center text-sm font-bold px-2 py-1 rounded-lg ${st.pill}`}>{o}</span>
                   </td>
                   {days.map((d) => {
                     const w = dow(d);
