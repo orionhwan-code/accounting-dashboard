@@ -65,6 +65,9 @@ for a single trade, and a 10-second countdown before doing anything.
 
 ## Setup
 
+> 📄 Step-by-step run guide (Windows / macOS / Linux), incl. the 2-week paper
+> checklist and troubleshooting: **[STEP5_RUNBOOK.md](STEP5_RUNBOOK.md)**.
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
