@@ -109,27 +109,35 @@ export default function TossInvest() {
         </Card>
       )}
 
-      {/* 포트폴리오 요약 */}
+      {/* 포트폴리오 요약 — 토스 API는 국내(KRW)·해외(USD)를 분리해서 제공 */}
       {holdings && (
         <div className="grid sm:grid-cols-4 gap-3">
           <Card className="p-4">
-            <p className="text-xs text-slate-400">평가금액 (KRW)</p>
-            <p className="text-lg font-bold text-slate-800 mt-1">{money(holdings.marketValue?.amount?.krw)}</p>
+            <p className="text-xs text-slate-400">평가금액</p>
+            <p className="text-base font-bold text-slate-800 mt-1">{money(holdings.marketValue?.amount?.krw, "KRW")}</p>
+            <p className="text-sm font-semibold text-slate-500">{money(holdings.marketValue?.amount?.usd, "USD")}</p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs text-slate-400">매입금액 (KRW)</p>
-            <p className="text-lg font-bold text-slate-800 mt-1">{money(holdings.totalPurchaseAmount?.krw)}</p>
+            <p className="text-xs text-slate-400">매입금액</p>
+            <p className="text-base font-bold text-slate-800 mt-1">{money(holdings.totalPurchaseAmount?.krw, "KRW")}</p>
+            <p className="text-sm font-semibold text-slate-500">{money(holdings.totalPurchaseAmount?.usd, "USD")}</p>
           </Card>
           <Card className="p-4">
             <p className="text-xs text-slate-400">평가손익</p>
-            <p className={`text-lg font-bold mt-1 ${plColor(holdings.profitLoss?.amount?.krw)}`}>
-              {money(holdings.profitLoss?.amount?.krw)}
+            <p className={`text-base font-bold mt-1 ${plColor(holdings.profitLoss?.amount?.krw)}`}>
+              {money(holdings.profitLoss?.amount?.krw, "KRW")}
+            </p>
+            <p className={`text-sm font-semibold ${plColor(holdings.profitLoss?.amount?.usd)}`}>
+              {money(holdings.profitLoss?.amount?.usd, "USD")}
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs text-slate-400">수익률 (원화환산)</p>
+            <p className="text-xs text-slate-400">수익률 <span className="text-slate-300">· 전체 원화환산</span></p>
             <p className={`text-lg font-bold mt-1 ${plColor(holdings.profitLoss?.rate)}`}>
               {pct(holdings.profitLoss?.rate)}
+            </p>
+            <p className={`text-xs font-medium ${plColor(holdings.dailyProfitLoss?.rate)}`}>
+              오늘 {pct(holdings.dailyProfitLoss?.rate)}
             </p>
           </Card>
         </div>

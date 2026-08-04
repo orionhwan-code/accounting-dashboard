@@ -14,7 +14,6 @@ import AuditOverview from "./AuditOverview";
 import Disclosure from "./Disclosure";
 import ScheduleCalendar from "./ScheduleCalendar";
 import Timesheet from "./Timesheet";
-import TossInvest from "./TossInvest";
 import PersonSheet from "./PersonSheet";
 import StaffProgress from "./StaffProgress";
 import Notices from "./Notices";
@@ -40,7 +39,6 @@ function sectionNode(id) {
   if (id === "disclosure") return <Disclosure />;
   if (id === "schedule") return <ScheduleCalendar />;
   if (id === "timesheet") return <Timesheet />;
-  if (id === "invest") return <TossInvest />;
   if (id === "changelog") return <Changelog />;
   if (id === "users") return <UserAdmin />;
   if (id.startsWith("person_")) {
