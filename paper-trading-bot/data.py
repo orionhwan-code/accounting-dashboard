@@ -170,10 +170,14 @@ def _alpaca_timeframe(timeframe: str):
 def get_bars(symbol: str, timeframe: str, months: int = 6,
              asset_class: str = "us_equity",
              api_key: str | None = None, secret_key: str | None = None,
-             end: pd.Timestamp | None = None) -> pd.DataFrame:
+             end: pd.Timestamp | None = None, feed: str | None = None) -> pd.DataFrame:
     """Fetch bars from Alpaca; fall back to synthetic data when keys are absent.
 
     Uses only the market-data endpoints (read-only). Never places orders.
+
+    Stock/ETF bars use the free IEX feed by default. Free Alpaca accounts are
+    NOT permitted to query recent SIP (consolidated) data, so defaulting to SIP
+    would 403. Override with ALPACA_DATA_FEED=sip if you have a paid data plan.
     """
     api_key = api_key or os.getenv("ALPACA_API_KEY")
     secret_key = secret_key or os.getenv("ALPACA_SECRET_KEY")
@@ -184,6 +188,7 @@ def get_bars(symbol: str, timeframe: str, months: int = 6,
 
     from datetime import timedelta
 
+    from alpaca.data.enums import DataFeed
     from alpaca.data.historical import (
         CryptoHistoricalDataClient,
         StockHistoricalDataClient,
@@ -194,16 +199,32 @@ def get_bars(symbol: str, timeframe: str, months: int = 6,
     end_ts = end or pd.Timestamp.utcnow()
     start_ts = end_ts - timedelta(days=months * 31)
 
-    if asset_class == "crypto":
-        client = CryptoHistoricalDataClient(api_key, secret_key)
-        req = CryptoBarsRequest(symbol_or_symbols=symbol, timeframe=tf,
-                                start=start_ts, end=end_ts)
-        bars = client.get_crypto_bars(req)
-    else:
-        client = StockHistoricalDataClient(api_key, secret_key)
-        req = StockBarsRequest(symbol_or_symbols=symbol, timeframe=tf,
-                               start=start_ts, end=end_ts)
-        bars = client.get_stock_bars(req)
+    feed_name = (feed or os.getenv("ALPACA_DATA_FEED", "iex")).lower()
+    feed_enum = DataFeed.SIP if feed_name == "sip" else DataFeed.IEX
+
+    try:
+        if asset_class == "crypto":
+            client = CryptoHistoricalDataClient(api_key, secret_key)
+            req = CryptoBarsRequest(symbol_or_symbols=symbol, timeframe=tf,
+                                    start=start_ts, end=end_ts)
+            bars = client.get_crypto_bars(req)
+        else:
+            client = StockHistoricalDataClient(api_key, secret_key)
+            req = StockBarsRequest(symbol_or_symbols=symbol, timeframe=tf,
+                                   start=start_ts, end=end_ts, feed=feed_enum)
+            bars = client.get_stock_bars(req)
+    except Exception as exc:
+        # Give a clear, key-free message instead of a raw stack trace. The most
+        # common cause on a free plan is requesting SIP data.
+        msg = str(exc)
+        for key in (api_key, secret_key):
+            if key and key in msg:
+                msg = msg.replace(key, "****")
+        hint = ""
+        if "SIP" in msg or "subscription" in msg:
+            hint = (" — free Alpaca plans only allow the IEX stock feed; "
+                    "keep ALPACA_DATA_FEED=iex (default).")
+        raise RuntimeError(f"Alpaca data fetch failed for {symbol}: {msg}{hint}") from None
 
     df = bars.df
     if df.empty:

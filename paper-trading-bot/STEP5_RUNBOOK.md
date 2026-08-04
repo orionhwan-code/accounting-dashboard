@@ -251,6 +251,7 @@ schtasks /create /tn "TradingBot-Evening" /sc daily /st 21:00 /tr "cmd /c cd /d 
 | `cd ...\paper-trading-bot` → "경로 없음" | 브랜치 체크아웃을 안 함. §1 순서대로 (checkout 먼저) |
 | `Activate.ps1` 빨간 오류 | `Set-ExecutionPolicy -Scope Process -Bypass` 후 재시도 |
 | `account`가 프록시/403으로 죽음 | `.env`에 예시 placeholder가 남아있음 → 진짜 키로 교체 |
+| `subscription does not permit querying recent SIP data` (403) | 무료 계정은 주식 IEX 피드만 가능. `.env`에 `ALPACA_DATA_FEED=iex` (기본값). `git pull`로 최신 코드 받기 |
 | `Status is not ACTIVE` 경고 (연결은 됐는데) | 구버전 버그. `git pull`로 최신 코드 받기 |
 | 매 사이클 로그가 조용함 | 이제 사이클 끝마다 하트비트 한 줄이 뜸 (BTC=hold 등) |
 | ETF가 계속 `closed-mkt` | 정상. 미국 장 시간에만 평가됨 |
