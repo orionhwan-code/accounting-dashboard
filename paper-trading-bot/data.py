@@ -84,6 +84,25 @@ def timeframe_minutes(timeframe: str) -> int:
     return _TIMEFRAME_MINUTES[timeframe]
 
 
+# Substrings that mark a value as an unfilled placeholder from .env.example.
+_PLACEHOLDER_MARKERS = ("your_", "_here", "example", "changeme", "xxxx")
+
+
+def keys_usable(api_key: str | None, secret_key: str | None) -> bool:
+    """True only when both keys look like real values (not blank/placeholder).
+
+    Prevents the confusing case where a beginner copies .env.example, leaves the
+    example text in, and the bot tries a live API call with a fake key.
+    """
+    for value in (api_key, secret_key):
+        if not value or not value.strip():
+            return False
+        low = value.lower()
+        if any(marker in low for marker in _PLACEHOLDER_MARKERS):
+            return False
+    return True
+
+
 # --------------------------------------------------------------------------- #
 # Synthetic bars (offline, deterministic — seeded per symbol)
 # --------------------------------------------------------------------------- #
@@ -158,7 +177,9 @@ def get_bars(symbol: str, timeframe: str, months: int = 6,
     """
     api_key = api_key or os.getenv("ALPACA_API_KEY")
     secret_key = secret_key or os.getenv("ALPACA_SECRET_KEY")
-    if not api_key or not secret_key:
+    if not keys_usable(api_key, secret_key):
+        # No real keys (or the .env still has example placeholders) -> run the
+        # pipeline offline on synthetic data instead of crashing on a live call.
         return synthetic_bars(symbol, timeframe, months=months, end=end)
 
     from datetime import timedelta
