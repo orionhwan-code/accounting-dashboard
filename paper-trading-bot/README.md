@@ -130,6 +130,10 @@ python report.py evening --dry-run           # 9pm briefing preview
   **PORTFOLIO** row is a single shared-capital simulation (one $100k pool, the
   correlation filter, hard stops) — so it can never report an impossible
   >100% loss the way summing independent per-asset P&Ls would.
+- **Buy & hold benchmark** is printed every run: split capital equally across
+  the assets and just hold. Active trading has to *beat* this null hypothesis —
+  if the active portfolio underperforms buy-and-hold, the trading destroyed
+  value. (Holding can also lose; it is a reference, not a recommendation.)
 - **`--oos-frac 0.3`** holds out the last 30% of the timeline as out-of-sample.
   Tune parameters looking only at the IN-SAMPLE block, then trust the
   OUT-OF-SAMPLE block. If OOS is far worse than IN-SAMPLE, the parameters are

@@ -285,6 +285,41 @@ def run_portfolio_backtest(assets: dict, starting_equity: float, risk: RiskManag
     return trades, equity_curve
 
 
+def run_buy_and_hold(assets: dict, starting_equity: float, slippage_bps: float):
+    """Equal-weight buy-and-hold benchmark: split capital evenly across all
+    assets, buy at the first bar, hold to the end. No trading, no stops — the
+    null hypothesis the active strategies have to beat. Returns
+    (per_asset_return, portfolio_curve)."""
+    if not assets:
+        return {}, pd.Series(dtype=float)
+    alloc = starting_equity / len(assets)
+    curves, per_asset = {}, {}
+    for sym, a in assets.items():
+        bars = a["bars"]
+        if len(bars) == 0:
+            continue
+        entry = float(bars["open"].iloc[0]) * (1 + slippage_bps / 10_000.0)
+        if entry <= 0:
+            continue
+        qty = alloc / entry
+        curves[sym] = bars["close"] * qty
+        per_asset[sym] = (float(bars["close"].iloc[-1]) - entry) / entry
+    if not curves:
+        return {}, pd.Series(dtype=float)
+    combined = pd.concat(curves.values(), axis=1).sort_index().ffill().bfill()
+    return per_asset, combined.sum(axis=1)
+
+
+def _benchmark_metrics(curve: pd.Series, starting_equity: float) -> dict:
+    if len(curve) < 2:
+        return {"total_return": 0.0, "max_drawdown": 0.0, "sharpe": 0.0}
+    return {
+        "total_return": (float(curve.iloc[-1]) - starting_equity) / starting_equity,
+        "max_drawdown": _max_drawdown(curve),
+        "sharpe": _sharpe(curve),
+    }
+
+
 def _split_is_oos(trades: list, curve: pd.Series, starting_equity: float,
                   frac: float):
     """Partition a run into in-sample (first 1-frac) and out-of-sample (last
@@ -346,6 +381,9 @@ def run_backtest(cfg: dict, months: int = 6, slippage_bps: float | None = None,
         correlation_filter=corr_on)
     portfolio_metrics = compute_metrics(portfolio_trades, portfolio_curve, starting_equity)
 
+    # Buy-and-hold benchmark (the null hypothesis: just hold, don't trade).
+    bh_per_asset, bh_curve = run_buy_and_hold(assets, starting_equity, slippage_bps)
+
     report = {
         "params": {"months": months, "slippage_bps": slippage_bps,
                    "commission_bps": commission_bps,
@@ -353,6 +391,8 @@ def run_backtest(cfg: dict, months: int = 6, slippage_bps: float | None = None,
                    "correlation_filter": corr_on, "oos_frac": oos_frac},
         "per_asset": per_asset,
         "portfolio": portfolio_metrics,
+        "benchmark": {"per_asset_hold": bh_per_asset,
+                      "portfolio": _benchmark_metrics(bh_curve, starting_equity)},
     }
 
     split = _split_is_oos(portfolio_trades, portfolio_curve, starting_equity, oos_frac)
@@ -420,6 +460,22 @@ def _print_report(report: dict) -> None:
     print("-" * len(header))
     print("(PORTFOLIO = all assets sharing ONE capital pool.)")
     _print_metric_row("PORTFOLIO", report["portfolio"])
+
+    if "benchmark" in report:
+        b = report["benchmark"]
+        active = report["portfolio"]["total_return"]
+        hold = b["portfolio"]["total_return"]
+        print("\n--- Buy & hold benchmark (equal-weight, no trading) ---")
+        print("(The null hypothesis: just hold. Active trading must BEAT this.)")
+        holds = "  ".join(f"{s}:{r*100:+.1f}%" for s, r in b["per_asset_hold"].items())
+        print(f"  Per-asset hold: {holds}")
+        bp = b["portfolio"]
+        print(f"  HOLD portfolio : return {hold*100:+.1f}% | "
+              f"MaxDD {bp['max_drawdown']*100:.1f}% | Sharpe {bp['sharpe']:.2f}")
+        print(f"  ACTIVE portfolio: return {active*100:+.1f}%")
+        verdict = ("ACTIVE BEAT hold" if active > hold
+                   else "ACTIVE LOST to hold (active trading destroyed value)")
+        print(f"  => {verdict} by {abs(active-hold)*100:.1f} pts")
 
     if "oos" in report:
         o = report["oos"]

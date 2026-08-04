@@ -10,6 +10,7 @@ import pandas as pd
 
 from backtest import (
     resolve_fill_price,
+    run_buy_and_hold,
     run_portfolio_backtest,
     run_symbol_backtest,
 )
@@ -114,3 +115,16 @@ def test_portfolio_fills_are_next_bar():
         atr_period=14)
     for t in trades:
         assert t.exit_time >= t.entry_time
+
+
+def test_buy_and_hold_benchmark_matches_price_move():
+    """Equal-weight hold return per asset equals its price appreciation
+    (buy first bar, value at last), net of entry slippage."""
+    assets = _portfolio_assets()
+    per_asset, curve = run_buy_and_hold(assets, 100_000.0, slippage_bps=0.0)
+    assert len(curve) > 0
+    for sym, a in assets.items():
+        bars = a["bars"]
+        expected = (float(bars["close"].iloc[-1]) - float(bars["open"].iloc[0])) \
+            / float(bars["open"].iloc[0])
+        assert abs(per_asset[sym] - expected) < 1e-9
