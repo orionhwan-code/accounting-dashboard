@@ -293,12 +293,14 @@ def cmd_account(args, cfg) -> None:
     if acct is None:
         print("❌ No account returned.")
         return
-    status = getattr(acct, "status", "UNKNOWN")
+    # Alpaca returns status as an enum (AccountStatus.ACTIVE); .value is "ACTIVE".
+    status_raw = getattr(acct, "status", "UNKNOWN")
+    status = str(getattr(status_raw, "value", status_raw))
     print(f"✅ Connected. Account status: {status}")
     print(f"   Equity       : ${float(acct.equity):,.2f}")
     print(f"   Cash         : ${float(acct.cash):,.2f}")
     print(f"   Buying power : ${float(acct.buying_power):,.2f}")
-    if str(status).upper() != "ACTIVE":
+    if status.upper() != "ACTIVE":
         print("   ⚠️  Status is not ACTIVE — check your Alpaca dashboard.")
 
 
