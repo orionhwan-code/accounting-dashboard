@@ -86,6 +86,7 @@ are for wiring/logic checks only, never for evaluating a strategy.
 ```bash
 python main.py backtest --months 6           # 6-month backtest, writes results/
 python main.py backtest --months 6 --slippage-bps 10
+python main.py account                       # verify Alpaca connection + balance
 python main.py paper --dry-run               # compute orders, send nothing
 python main.py paper --once                  # one paper cycle
 python main.py paper                         # continuous paper loop

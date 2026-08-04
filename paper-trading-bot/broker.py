@@ -118,10 +118,13 @@ class Broker:
     def _connect(self):
         if self._client is not None:
             return self._client
-        if not self._api_key or not self._secret_key:
+        from data import keys_usable
+
+        if not keys_usable(self._api_key, self._secret_key):
             raise RuntimeError(
-                "Alpaca keys not found in environment. "
-                "Set ALPACA_API_KEY and ALPACA_SECRET_KEY in .env."
+                "Alpaca keys missing or still set to the .env.example "
+                "placeholder. Paste your real PAPER keys into .env "
+                "(ALPACA_API_KEY / ALPACA_SECRET_KEY)."
             )
         from alpaca.trading.client import TradingClient
 

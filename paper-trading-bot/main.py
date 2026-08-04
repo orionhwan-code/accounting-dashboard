@@ -276,6 +276,32 @@ def cmd_resume(args, cfg) -> None:
     print("State set to RUNNING.")
 
 
+def cmd_account(args, cfg) -> None:
+    """Verify the Alpaca connection and print account status (no keys shown)."""
+    decision = resolve_mode(os.environ, live_flag=False)  # always paper for a check
+    broker = Broker(decision, dry_run=True)
+    print("=== CONNECTION CHECK ===")
+    print(f"Mode     : {decision.mode.upper()}")
+    print(f"Endpoint : {decision.endpoint}")
+    print(f"Key      : api={mask_secret(os.getenv('ALPACA_API_KEY'))}")
+    try:
+        acct = broker.get_account()
+    except Exception as exc:
+        print(f"❌ Connection FAILED: {exc}")
+        print("   Fix: paste real PAPER keys into .env, then retry.")
+        return
+    if acct is None:
+        print("❌ No account returned.")
+        return
+    status = getattr(acct, "status", "UNKNOWN")
+    print(f"✅ Connected. Account status: {status}")
+    print(f"   Equity       : ${float(acct.equity):,.2f}")
+    print(f"   Cash         : ${float(acct.cash):,.2f}")
+    print(f"   Buying power : ${float(acct.buying_power):,.2f}")
+    if str(status).upper() != "ACTIVE":
+        print("   ⚠️  Status is not ACTIVE — check your Alpaca dashboard.")
+
+
 def cmd_report(args, cfg) -> None:
     import report as report_module
     text = (report_module.build_morning(cfg) if args.kind == "morning"
@@ -305,6 +331,7 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--once", action="store_true")
 
     sub.add_parser("status")
+    sub.add_parser("account")   # verify Alpaca connection (paper), show balance
 
     st = sub.add_parser("stop")
     st.add_argument("--close-all", action="store_true")
@@ -327,6 +354,7 @@ def main() -> None:
         "paper": cmd_paper,
         "live": cmd_live,
         "status": cmd_status,
+        "account": cmd_account,
         "stop": cmd_stop,
         "resume": cmd_resume,
         "report": cmd_report,
