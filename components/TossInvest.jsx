@@ -10,6 +10,7 @@ import { Card, SectionTitle } from "./ui";
 const DEFAULT_WATCHLIST = "005930,000660,AAPL";
 const WATCH_KEY = "toss_watchlist";
 const REFRESH_KEY = "toss_refresh_sec";
+const HIDE_KEY = "toss_hide_holdings";
 
 // ── 포맷 헬퍼 ────────────────────────────────────────
 function money(v, currency = "KRW") {
@@ -48,6 +49,9 @@ export default function TossInvest() {
   const [errorMsg, setErrorMsg] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
   const [refreshSec, setRefreshSec] = useState(0); // 0=off
+  const [names, setNames] = useState({}); // symbol -> 한글 종목명
+  const namesRef = useRef({});
+  const [hideHoldings, setHideHoldings] = useState(false); // 보유 종목 블라인드
 
   // 주문 폼
   const [order, setOrder] = useState({ side: "BUY", symbol: "", orderType: "LIMIT", quantity: "", price: "" });
@@ -62,6 +66,7 @@ export default function TossInvest() {
       if (w) setWatchInput(w);
       const r = localStorage.getItem(REFRESH_KEY);
       if (r) setRefreshSec(Number(r) || 0);
+      if (localStorage.getItem(HIDE_KEY) === "1") setHideHoldings(true);
     } catch {}
   }, []);
 
@@ -75,6 +80,18 @@ export default function TossInvest() {
         throw new Error(pr.message || pr.reason || "시세 조회 실패");
       }
       setPrices(pr.result || []);
+
+      // 관심종목 한글명 조회 (아직 이름 없는 심볼만 — 자동 새로고침 시 재요청 안 함)
+      const missing = (pr.result || []).map((p) => p.symbol).filter((s) => !namesRef.current[s]);
+      if (missing.length) {
+        const st = await fetch(`/api/toss/stocks?symbols=${encodeURIComponent(missing.join(","))}`).then((r) => r.json());
+        if (st.ok) {
+          const add = {};
+          (st.result || []).forEach((x) => { if (x.name) add[x.symbol] = x.name; });
+          namesRef.current = { ...namesRef.current, ...add };
+          setNames({ ...namesRef.current });
+        }
+      }
 
       const acc = await fetch(`/api/toss/accounts`).then((r) => r.json());
       const seq = acc.ok && acc.result?.[0]?.accountSeq;
@@ -122,6 +139,13 @@ export default function TossInvest() {
   const changeRefresh = (sec) => {
     setRefreshSec(sec);
     try { localStorage.setItem(REFRESH_KEY, String(sec)); } catch {}
+  };
+  const toggleHideHoldings = () => {
+    setHideHoldings((v) => {
+      const next = !v;
+      try { localStorage.setItem(HIDE_KEY, next ? "1" : "0"); } catch {}
+      return next;
+    });
   };
 
   // 주문 유효성
@@ -254,7 +278,16 @@ export default function TossInvest() {
       {/* 보유 종목 */}
       {holdings?.items?.length > 0 && (
         <Card className="p-4">
-          <h3 className="text-sm font-bold text-slate-700 mb-3">보유 종목 <span className="text-xs font-normal text-slate-400">{holdings.items.length}개</span></h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-slate-700">보유 종목 <span className="text-xs font-normal text-slate-400">{holdings.items.length}개</span></h3>
+            <button onClick={toggleHideHoldings}
+              className="text-xs px-2.5 py-1 rounded-lg text-slate-500 bg-slate-100 hover:bg-slate-200 font-semibold">
+              {hideHoldings ? "🙈 보기" : "👁️ 숨기기"}
+            </button>
+          </div>
+          {hideHoldings ? (
+            <p className="text-xs text-slate-400 py-6 text-center">보유 종목이 가려져 있습니다. "보기"를 눌러 표시하세요.</p>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -282,6 +315,7 @@ export default function TossInvest() {
               </tbody>
             </table>
           </div>
+          )}
         </Card>
       )}
 
@@ -361,7 +395,8 @@ export default function TossInvest() {
         <div className="grid sm:grid-cols-3 gap-3">
           {prices.map((p) => (
             <div key={p.symbol} className="rounded-xl border border-slate-100 p-3 hover:border-slate-200 transition">
-              <p className="text-xs text-slate-400">{p.symbol}</p>
+              <p className="text-sm font-semibold text-slate-700 truncate">{names[p.symbol] || p.symbol}</p>
+              <p className="text-[11px] text-slate-400">{p.symbol}</p>
               <p className="text-lg font-bold text-slate-800 mt-1">{money(p.lastPrice, p.currency)}</p>
             </div>
           ))}
