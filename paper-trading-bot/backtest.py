@@ -193,10 +193,125 @@ def _sharpe(curve: pd.Series, periods_per_year: int = 252) -> float:
 
 
 # --------------------------------------------------------------------------- #
+# Shared-capital portfolio simulation
+# --------------------------------------------------------------------------- #
+def run_portfolio_backtest(assets: dict, starting_equity: float, risk: RiskManager,
+                           commission_bps: float, slippage_bps: float,
+                           atr_period: int, correlation_filter: bool = True):
+    """One capital pool across all assets on a merged, time-sorted timeline.
+
+    Fixes the naive per-asset sum (which sized each asset against its OWN full
+    equity and then added the P&Ls, so the "portfolio" could report an
+    impossible >100% loss). Here there is ONE equity pool, ONE positions book,
+    the correlation filter, and hard/trailing stops. No look-ahead: each fill is
+    at that asset's own NEXT bar open.
+
+    `assets` maps symbol -> {"bars", "strategy", "asset_class"}.
+    Returns (trades, equity_curve).
+    """
+    equity = starting_equity
+    positions: dict[str, dict] = {}
+    last_price: dict[str, float] = {}
+    trades: list[BTTrade] = []
+    curve = []
+
+    prepared, events = {}, []
+    for sym, a in assets.items():
+        bars, strat = a["bars"], a["strategy"]
+        prepared[sym] = {"bars": bars, "strategy": strat,
+                         "asset_class": a["asset_class"], "atr": atr(bars, atr_period)}
+        for i in range(strat.min_bars(), len(bars)):
+            events.append((bars.index[i], sym, i))
+    events.sort(key=lambda e: (e[0], e[1]))
+
+    def _sides():
+        return {s: p["side"] for s, p in positions.items()}
+
+    def _close(sym, bars, pos, exit_idx, price):
+        nonlocal equity
+        pnl = _trade_pnl(pos, price) - _apply_commission(price * pos["qty"], commission_bps)
+        equity += pnl
+        trades.append(BTTrade(sym, pos["side"], bars.index[pos["entry_idx"]],
+                              pos["entry"], bars.index[exit_idx], price, pos["qty"], pnl))
+        positions.pop(sym, None)
+
+    for ts, sym, i in events:
+        p = prepared[sym]
+        bars, strat, atr_series = p["bars"], p["strategy"], p["atr"]
+        last_price[sym] = float(bars["close"].iloc[i])
+        pos = positions.get(sym)
+
+        # 1) hard/trailing stop on the current bar
+        if pos is not None and i > pos["entry_idx"]:
+            bar = bars.iloc[i]
+            if hasattr(strat, "trailing_stop"):
+                av = float(atr_series.iloc[i])
+                if not pd.isna(av):
+                    ns = strat.trailing_stop(pos["side"], float(bar["close"]), av)
+                    pos["stop"] = (max(pos["stop"], ns) if pos["side"] == "long"
+                                   else min(pos["stop"], ns))
+            stop = pos["stop"]
+            if (pos["side"] == "long" and float(bar["low"]) <= stop) or \
+               (pos["side"] == "short" and float(bar["high"]) >= stop):
+                slip = stop * (slippage_bps / 10_000.0)
+                _close(sym, bars, pos, i,
+                       stop - slip if pos["side"] == "long" else stop + slip)
+                pos = None
+
+        # 2) strategy signal (fills at next bar open)
+        sig = strat.generate(sym, bars.iloc[: i + 1], pos["side"] if pos else None)
+        if sig.action == "close" and pos is not None:
+            fill = resolve_fill_price(bars, i, _exit_side(pos["side"]), slippage_bps)
+            if fill is not None:
+                _close(sym, bars, pos, fill[0], fill[1])
+        elif sig.action == "open" and pos is None and sig.stop is not None:
+            blocked = correlation_filter and risk.correlation_block(sym, sig.side, _sides())
+            fill = None if blocked else resolve_fill_price(bars, i, sig.side, slippage_bps)
+            if fill is not None:
+                fi, price = fill
+                sizing = risk.position_size(equity, price, sig.stop,
+                                            allow_fractional=sym.endswith("/USD"))
+                if sizing.ok:
+                    equity -= _apply_commission(price * sizing.qty, commission_bps)
+                    positions[sym] = {"side": sig.side, "qty": sizing.qty,
+                                      "entry": price, "entry_idx": fi, "stop": sig.stop}
+
+        # 3) mark-to-market equity for the shared curve
+        mtm = equity + sum(_trade_pnl(pp, last_price.get(s, pp["entry"]))
+                           for s, pp in positions.items())
+        curve.append((ts, mtm))
+
+    equity_curve = pd.Series(dict(curve)) if curve else pd.Series(dtype=float)
+    return trades, equity_curve
+
+
+def _split_is_oos(trades: list, curve: pd.Series, starting_equity: float,
+                  frac: float):
+    """Partition a run into in-sample (first 1-frac) and out-of-sample (last
+    frac) by time, and compute metrics on each so params tuned on IS can be
+    checked on untouched OOS data. Returns (split_ts, is_metrics, oos_metrics)."""
+    if frac <= 0 or len(curve) < 2:
+        return None
+    times = curve.index
+    split_ts = times[int(len(times) * (1 - frac))]
+    is_curve = curve[curve.index < split_ts]
+    oos_curve = curve[curve.index >= split_ts]
+    is_trades = [t for t in trades if t.exit_time < split_ts]
+    oos_trades = [t for t in trades if t.exit_time >= split_ts]
+    oos_start = float(oos_curve.iloc[0]) if len(oos_curve) else starting_equity
+    return (
+        split_ts,
+        compute_metrics(is_trades, is_curve, starting_equity),
+        compute_metrics(oos_trades, oos_curve, oos_start),
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Top-level runner
 # --------------------------------------------------------------------------- #
 def run_backtest(cfg: dict, months: int = 6, slippage_bps: float | None = None,
-                 commission_bps: float | None = None, verbose: bool = True) -> dict:
+                 commission_bps: float | None = None, oos_frac: float = 0.0,
+                 verbose: bool = True) -> dict:
     commission_bps = cfg["costs"]["commission_bps"] if commission_bps is None else commission_bps
     slippage_bps = cfg["costs"]["slippage_bps"] if slippage_bps is None else slippage_bps
     starting_equity = cfg["account"]["starting_equity"]
@@ -206,54 +321,50 @@ def run_backtest(cfg: dict, months: int = 6, slippage_bps: float | None = None,
     results_dir = cfg["files"]["results_dir"]
     os.makedirs(results_dir, exist_ok=True)
 
+    corr_on = cfg["correlation_filter"]["enabled"]
     per_asset = {}
     all_curves = {}
-    all_trades: list[BTTrade] = []
-    positions_over_time = {}
+    assets = {}   # for the shared-capital portfolio sim
 
     for symbol, acfg in cfg["assets"].items():
         strat = build_strategy(acfg["strategy"], {**acfg.get("params", {}),
                                                   "atr_period": atr_period})
         bars = get_bars(symbol, acfg["timeframe"], months=months,
                         asset_class=acfg.get("asset_class", "us_equity"))
+        # Per-asset metrics judge each strategy in isolation on its own capital.
         trades, curve = run_symbol_backtest(
             symbol, bars, strat, risk, starting_equity, commission_bps,
             slippage_bps, atr_period)
         per_asset[symbol] = compute_metrics(trades, curve, starting_equity)
         all_curves[symbol] = curve
-        all_trades.extend(trades)
-        positions_over_time[symbol] = curve
+        assets[symbol] = {"bars": bars, "strategy": strat,
+                          "asset_class": acfg.get("asset_class", "us_equity")}
 
-    # Portfolio-combined equity (equal capital split, correlation filter noted).
-    portfolio_curve = _combine_curves(all_curves, starting_equity)
-    portfolio_metrics = compute_metrics(all_trades, portfolio_curve, starting_equity)
+    # PORTFOLIO: one shared capital pool (correct — no capital double-counting).
+    portfolio_trades, portfolio_curve = run_portfolio_backtest(
+        assets, starting_equity, risk, commission_bps, slippage_bps, atr_period,
+        correlation_filter=corr_on)
+    portfolio_metrics = compute_metrics(portfolio_trades, portfolio_curve, starting_equity)
 
     report = {
         "params": {"months": months, "slippage_bps": slippage_bps,
                    "commission_bps": commission_bps,
                    "starting_equity": starting_equity,
-                   "correlation_filter": cfg["correlation_filter"]["enabled"]},
+                   "correlation_filter": corr_on, "oos_frac": oos_frac},
         "per_asset": per_asset,
         "portfolio": portfolio_metrics,
     }
 
-    _export_results(report, all_trades, all_curves, portfolio_curve, results_dir)
+    split = _split_is_oos(portfolio_trades, portfolio_curve, starting_equity, oos_frac)
+    if split is not None:
+        split_ts, is_m, oos_m = split
+        report["oos"] = {"split_ts": str(split_ts), "in_sample": is_m,
+                         "out_sample": oos_m}
+
+    _export_results(report, portfolio_trades, all_curves, portfolio_curve, results_dir)
     if verbose:
         _print_report(report)
     return report
-
-
-def _combine_curves(curves: dict, starting_equity: float) -> pd.Series:
-    """Sum per-asset PnL over a shared time axis to approximate portfolio equity."""
-    pnl_frames = []
-    for sym, curve in curves.items():
-        if len(curve) == 0:
-            continue
-        pnl_frames.append((curve - starting_equity).rename(sym))
-    if not pnl_frames:
-        return pd.Series(dtype=float)
-    combined = pd.concat(pnl_frames, axis=1).sort_index().ffill().fillna(0.0)
-    return starting_equity + combined.sum(axis=1)
 
 
 def _export_results(report: dict, trades: list[BTTrade], curves: dict,
@@ -303,10 +414,22 @@ def _print_report(report: dict) -> None:
     header = f"{'Asset':<10}{'Trades':>7}{'Win%':>7}{'AvgW':>9}{'AvgL':>9}{'PF':>7}{'MaxDD':>8}{'Sharpe':>8}{'Return':>9}"
     print(header)
     print("-" * len(header))
+    print("(Per-asset rows judge each strategy alone on its own capital.)")
     for sym, m in report["per_asset"].items():
         _print_metric_row(sym, m)
     print("-" * len(header))
+    print("(PORTFOLIO = all assets sharing ONE capital pool.)")
     _print_metric_row("PORTFOLIO", report["portfolio"])
+
+    if "oos" in report:
+        o = report["oos"]
+        print(f"\n--- Out-of-sample check (split @ {o['split_ts'][:10]}) ---")
+        print("(Tune on IN-SAMPLE, then trust OUT-OF-SAMPLE. If OOS is far worse,")
+        print(" the parameters are overfit.)")
+        print(header)
+        print("-" * len(header))
+        _print_metric_row("IN-SAMPLE", o["in_sample"])
+        _print_metric_row("OUT-SAMPLE", o["out_sample"])
 
 
 def _print_metric_row(name: str, m: dict) -> None:
@@ -326,7 +449,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--months", type=int, default=6)
     ap.add_argument("--slippage-bps", type=float, default=None)
+    ap.add_argument("--oos-frac", type=float, default=0.0,
+                    help="hold out this fraction of the end as out-of-sample (e.g. 0.3)")
     args = ap.parse_args()
     with open("config.yaml") as fh:
         cfg = yaml.safe_load(fh)
-    run_backtest(cfg, months=args.months, slippage_bps=args.slippage_bps)
+    run_backtest(cfg, months=args.months, slippage_bps=args.slippage_bps,
+                 oos_frac=args.oos_frac)

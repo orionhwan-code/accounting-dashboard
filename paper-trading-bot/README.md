@@ -93,6 +93,7 @@ are for wiring/logic checks only, never for evaluating a strategy.
 
 ```bash
 python main.py backtest --months 6           # 6-month backtest, writes results/
+python main.py backtest --months 24 --oos-frac 0.3   # hold out last 30% as out-of-sample
 python main.py backtest --months 6 --slippage-bps 10
 python main.py account                       # verify Alpaca connection + balance
 python main.py paper --dry-run               # compute orders, send nothing
@@ -125,6 +126,15 @@ python report.py evening --dry-run           # 9pm briefing preview
 - 6 months is a first filter, not a certificate. Check: did trades actually
   happen? Max drawdown ≤ 15%? Any strategy with a negative Sharpe is dropped. Is
   one asset carrying the whole result (concentration, not diversification)?
+- **Per-asset rows** judge each strategy alone on its own capital. The
+  **PORTFOLIO** row is a single shared-capital simulation (one $100k pool, the
+  correlation filter, hard stops) — so it can never report an impossible
+  >100% loss the way summing independent per-asset P&Ls would.
+- **`--oos-frac 0.3`** holds out the last 30% of the timeline as out-of-sample.
+  Tune parameters looking only at the IN-SAMPLE block, then trust the
+  OUT-OF-SAMPLE block. If OOS is far worse than IN-SAMPLE, the parameters are
+  overfit. Trend strategies (GLD/USO, 4h 50/200 EMA) need `--months 12`+ or the
+  200-EMA barely warms up and produces near-zero trades.
 
 ## Telegram briefings (optional)
 

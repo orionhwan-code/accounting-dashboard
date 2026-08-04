@@ -8,7 +8,11 @@ be skipped (fill = None), not filled on its own bar.
 import numpy as np
 import pandas as pd
 
-from backtest import resolve_fill_price, run_symbol_backtest
+from backtest import (
+    resolve_fill_price,
+    run_portfolio_backtest,
+    run_symbol_backtest,
+)
 from data import synthetic_bars
 from risk.manager import RiskManager
 from strategies import build_strategy
@@ -68,4 +72,45 @@ def test_backtest_entry_timestamp_is_after_signal_bar():
         # entry index maps to a real bar; entry time is present in the index.
         assert t.entry_time in bars.index
         # exit never precedes entry
+        assert t.exit_time >= t.entry_time
+
+
+def _portfolio_assets():
+    assets = {}
+    specs = [("SPY", "mean_reversion", "us_equity", "15Min",
+              {"lookback": 20, "num_std": 1.5}),
+             ("BTC/USD", "breakout", "crypto", "1Hour",
+              {"channel": 20, "volume_mult": 1.5, "atr_stop_mult": 2.0})]
+    for sym, name, ac, tf, params in specs:
+        assets[sym] = {
+            "bars": synthetic_bars(sym, tf, months=3),
+            "strategy": build_strategy(name, {**params, "atr_period": 14}),
+            "asset_class": ac,
+        }
+    return assets
+
+
+def test_shared_capital_portfolio_cannot_lose_more_than_capital():
+    """The old per-asset sum could report >100% loss (capital double-counted).
+    The shared-capital sim must keep drawdown <= 100% and equity non-negative."""
+    from backtest import compute_metrics
+
+    assets = _portfolio_assets()
+    trades, curve = run_portfolio_backtest(
+        assets, 100_000.0, RiskManager(), commission_bps=0.0, slippage_bps=5.0,
+        atr_period=14)
+    assert len(curve) > 0
+    assert curve.min() >= 0.0                      # equity never goes negative
+    m = compute_metrics(trades, curve, 100_000.0)
+    assert m["max_drawdown"] <= 1.0                # never an impossible >100% DD
+
+
+def test_portfolio_fills_are_next_bar():
+    """Shared-capital sim keeps the no-look-ahead rule: entries sit on real bars
+    and exits never precede entries."""
+    assets = _portfolio_assets()
+    trades, _ = run_portfolio_backtest(
+        assets, 100_000.0, RiskManager(), commission_bps=0.0, slippage_bps=5.0,
+        atr_period=14)
+    for t in trades:
         assert t.exit_time >= t.entry_time

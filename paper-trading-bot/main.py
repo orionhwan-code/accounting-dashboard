@@ -260,7 +260,8 @@ class Engine:
 # --------------------------------------------------------------------------- #
 def cmd_backtest(args, cfg) -> None:
     from backtest import run_backtest
-    run_backtest(cfg, months=args.months, slippage_bps=args.slippage_bps)
+    run_backtest(cfg, months=args.months, slippage_bps=args.slippage_bps,
+                 oos_frac=getattr(args, "oos_frac", 0.0))
 
 
 def cmd_paper(args, cfg) -> None:
@@ -398,6 +399,8 @@ def build_parser() -> argparse.ArgumentParser:
     b = sub.add_parser("backtest")
     b.add_argument("--months", type=int, default=6)
     b.add_argument("--slippage-bps", type=float, default=None)
+    b.add_argument("--oos-frac", type=float, default=0.0,
+                   help="hold out this fraction of the end as out-of-sample (e.g. 0.3)")
 
     pa = sub.add_parser("paper")
     pa.add_argument("--dry-run", action="store_true")
