@@ -8,17 +8,18 @@
 
 ## 현재 진행 상태
 
-- [x] **0단계** — 사전 신청 완료 (승인/발급 대기 중)
-- [ ] **1단계** — `client_id` / `client_secret` 발급받기
-- [ ] **2단계** — OAuth 2.0 액세스 토큰 발급
+- [x] **0단계** — 사전 신청 완료
+- [x] **1단계** — `client_id` / `client_secret` 발급 완료
+- [x] **연동 코드 준비** — `lib/toss.js`, `app/api/toss/*` 라우트, `.env.local.example` 추가
+- [ ] **2단계** — `.env.local` 값 채우고 OAuth 토큰 발급 확인 (아래 스모크 테스트)
 - [ ] **3단계** — 시세(Market Data) 조회 — *계좌 없이 토큰만으로 가능*
 - [ ] **4단계** — 계좌 목록 조회 → `accountSeq` 확보
 - [ ] **5단계** — 보유 주식 / 매수 가능 금액 조회
 - [ ] **6단계** — 주문 생성 · 정정 · 취소
-- [ ] **7단계** — 실서비스 연동 (대시보드 등)
+- [ ] **7단계** — 실서비스 연동 (대시보드 위젯 등)
 
-> 발급 대기 중에도 **2~7단계의 코드/스텝을 미리 준비**할 수 있습니다.
-> `client_id`/`secret`이 나오면 `.env` 값만 채워 바로 실행하면 됩니다.
+> ✅ 발급 완료. 이제 `cp .env.local.example .env.local` 후 값만 채우면 됩니다.
+> 로컬 실행: `npm run dev` → `http://localhost:3000/api/toss/prices?symbols=005930`
 
 ---
 
@@ -226,8 +227,14 @@ curl -X POST "https://openapi.tossinvest.com/api/v1/orders" \
 
 ## 7단계 — 코드로 연동하기 (Node.js / Next.js)
 
-이 저장소(Next.js)에서 쓸 수 있는 최소 서버 사이드 클라이언트 예시입니다.
-`lib/toss.js`로 저장해두고 발급 후 `.env.local`만 채우면 동작합니다.
+이 저장소에는 아래 파일이 **이미 추가되어 있습니다**. `.env.local`만 채우면 동작합니다.
+
+- `lib/toss.js` — 서버 전용 클라이언트(토큰 캐싱 + 헬퍼)
+- `app/api/toss/prices/route.js` — `GET /api/toss/prices?symbols=005930,AAPL`
+- `app/api/toss/accounts/route.js` — `GET /api/toss/accounts`
+- `.env.local.example` — 자격증명 템플릿
+
+아래는 `lib/toss.js`의 핵심 구조입니다.
 
 ```js
 // lib/toss.js  (서버 전용 — 클라이언트 컴포넌트에서 import 금지)
