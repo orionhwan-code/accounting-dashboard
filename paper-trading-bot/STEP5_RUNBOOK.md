@@ -175,6 +175,61 @@ python main.py paper       # 연속 루프. 끄기: Ctrl-C
 
 ---
 
+## STEP 7 — 아침·저녁 텔레그램 리포트 (선택)
+
+하루 두 번 요약만 받고 차트는 안 보는 상태를 만듭니다. 리포트 코드는 이미
+있으므로 할 일은 **텔레그램 연결 + 예약**뿐입니다.
+
+### 7-1) 텔레그램 봇 만들기
+1. 텔레그램에서 **@BotFather** → `/newbot` → 봇 이름/사용자명 입력 → **토큰** 복사
+   (형태: `123456789:AAF...`)
+2. 방금 만든 **내 봇에게** 아무 메시지나 한 번 보냄 (이 단계 필수)
+3. **@userinfobot** 에게 메시지 → 답으로 오는 **`Id` 숫자** = 내 대화 ID
+
+### 7-2) `.env`에 추가 (터미널 아님, 파일 편집)
+```
+TELEGRAM_DRY_RUN=true
+TELEGRAM_BOT_TOKEN=123456789:AAF...본인토큰
+TELEGRAM_CHAT_ID=본인_ID_숫자
+```
+> `TELEGRAM_DRY_RUN`, `TELEGRAM_BOT_TOKEN=...` 는 **`.env` 파일 안의 줄**입니다.
+> 터미널에 `TELEGRAM_DRY_RUN=false` 처럼 치면 오류납니다 (PowerShell 문법 아님).
+
+### 7-3) 미리보기 (전송 안 함) — 한 번에 한 줄씩
+```bash
+python report.py morning --dry-run
+python report.py evening --dry-run
+```
+> ⚠️ 두 명령을 `/` 로 한 줄에 붙이지 마세요. **각각 따로** 실행.
+> `----- TELEGRAM PREVIEW -----` 아래에 내용이 뜨면 성공. (거래 전이면 값이 비어있는 게 정상)
+
+### 7-4) 실제 전송 (봇 토큰이 있을 때만)
+`.env`에서 `TELEGRAM_DRY_RUN=false` 로 바꿔 저장 → `--dry-run` **빼고** 실행:
+```bash
+python report.py morning
+```
+텔레그램에 도착 + 터미널에 `Telegram message sent.` 이면 완성.
+`PREVIEW (no token/chat id)` 가 뜨면 `.env`에 토큰/ID가 아직 없는 것.
+
+### 7-5) 예약 — 아침 7시 · 저녁 9시 자동 발송
+> **리포트만 예약하세요. 주문 루프(`main.py paper`)는 예약에 넣지 않습니다.**
+> 컴퓨터(또는 VPS)가 그 시각에 켜져 있어야 발송됩니다.
+
+**Windows (작업 스케줄러 / schtasks)** — 경로는 본인 것으로:
+```powershell
+schtasks /create /tn "TradingBot-Morning" /sc daily /st 07:00 /tr "cmd /c cd /d C:\Users\orion\accounting-dashboard\paper-trading-bot && .venv\Scripts\python.exe report.py morning"
+schtasks /create /tn "TradingBot-Evening" /sc daily /st 21:00 /tr "cmd /c cd /d C:\Users\orion\accounting-dashboard\paper-trading-bot && .venv\Scripts\python.exe report.py evening"
+```
+확인: `schtasks /query /tn "TradingBot-Morning"` · 삭제: `schtasks /delete /tn "TradingBot-Morning" /f`
+
+**macOS / Linux (cron)** — `crontab -e` 에 추가 (경로는 본인 것으로, 서버 시간 기준):
+```
+0 7 * * * cd /절대경로/paper-trading-bot && .venv/bin/python report.py morning
+0 21 * * * cd /절대경로/paper-trading-bot && .venv/bin/python report.py evening
+```
+
+---
+
 ## 실계좌로 넘어가려면 (STEP 8)
 
 아래를 **전부** 만족할 때만:
@@ -199,3 +254,7 @@ python main.py paper       # 연속 루프. 끄기: Ctrl-C
 | `Status is not ACTIVE` 경고 (연결은 됐는데) | 구버전 버그. `git pull`로 최신 코드 받기 |
 | 매 사이클 로그가 조용함 | 이제 사이클 끝마다 하트비트 한 줄이 뜸 (BTC=hold 등) |
 | ETF가 계속 `closed-mkt` | 정상. 미국 장 시간에만 평가됨 |
+| `TELEGRAM_DRY_RUN=false` "인식되지 않습니다" | 터미널 명령 아님. `.env` 파일 안의 줄을 편집 |
+| `report.py: unrecognized arguments: / evening` | `/` 로 두 명령을 붙임. `morning`/`evening` 각각 따로 실행 |
+| 리포트가 `(not sent)` | `TELEGRAM_DRY_RUN=true`이거나 토큰/ID 없음. 전송하려면 §7-4 |
+| 리포트 값이 전부 0/none | 정상. 아직 체결된 거래가 없어서. 거래 생기면 채워짐 |
