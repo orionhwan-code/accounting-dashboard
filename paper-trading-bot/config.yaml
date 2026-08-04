@@ -1,0 +1,78 @@
+# ============================================================================
+# 5-asset paper-trading bot configuration
+# All defaults are safe (paper) values. Costs are ALWAYS printed with results.
+# ============================================================================
+
+# --- Execution cost assumptions (always echoed into every backtest result) ---
+costs:
+  commission_bps: 0.0      # Alpaca is commission-free for stocks/ETFs/crypto
+  slippage_bps: 5.0        # 0.05% default slippage assumption per fill
+
+# --- Account / risk ---
+account:
+  starting_equity: 100000.0   # Alpaca paper accounts start at $100k
+
+risk:
+  risk_per_trade: 0.01        # 1% of equity risked per trade (hard rule)
+  max_drawdown: 0.10          # halt everything at 10% below peak equity
+  atr_period: 14              # ATR lookback used for position sizing
+
+# --- Assets and the strategy assigned to each ---
+# GLD and USO are ETF PROXIES for commodities, NOT futures. (See README.)
+assets:
+  SPY:
+    strategy: mean_reversion
+    asset_class: us_equity
+    timeframe: 15Min
+    params:
+      lookback: 20
+      num_std: 1.5
+  QQQ:
+    strategy: mean_reversion
+    asset_class: us_equity
+    timeframe: 15Min
+    params:
+      lookback: 20
+      num_std: 1.8          # higher-volatility name -> wider band
+  BTC/USD:
+    strategy: breakout
+    asset_class: crypto
+    timeframe: 1Hour
+    params:
+      channel: 20
+      volume_mult: 1.5
+      atr_stop_mult: 2.0
+  GLD:
+    strategy: trend_following
+    asset_class: us_equity   # commodity ETF proxy (gold)
+    timeframe: 4Hour
+    params:
+      fast_ema: 50
+      slow_ema: 200
+      atr_stop_mult: 3.0
+  USO:
+    strategy: trend_following
+    asset_class: us_equity   # commodity ETF proxy (crude oil)
+    timeframe: 4Hour
+    params:
+      fast_ema: 50
+      slow_ema: 200
+      atr_stop_mult: 3.0
+
+# --- Correlation filter ---
+# If SPY and QQQ are BOTH long, do not open a new BTC/USD long.
+correlation_filter:
+  enabled: true
+
+# --- Reporting ---
+reports:
+  morning_hour: 7
+  evening_hour: 21
+  max_words: 200
+
+# --- Files ---
+files:
+  trades_csv: trades.csv
+  daily_pnl_csv: daily_pnl.csv
+  state_file: state.json
+  results_dir: results

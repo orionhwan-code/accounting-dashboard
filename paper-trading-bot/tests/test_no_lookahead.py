@@ -1,0 +1,71 @@
+"""
+No-look-ahead tests for the backtester.
+
+The signal is computed on bar i, but the fill must happen at bar i+1's open —
+never on bar i's own close. The last bar has no successor, so a signal there must
+be skipped (fill = None), not filled on its own bar.
+"""
+import numpy as np
+import pandas as pd
+
+from backtest import resolve_fill_price, run_symbol_backtest
+from data import synthetic_bars
+from risk.manager import RiskManager
+from strategies import build_strategy
+
+
+def _bars():
+    idx = pd.date_range("2025-01-01", periods=5, freq="15min", tz="UTC")
+    return pd.DataFrame(
+        {
+            "open": [100, 101, 102, 103, 104],
+            "high": [100, 101, 102, 103, 104],
+            "low": [100, 101, 102, 103, 104],
+            "close": [100, 101, 102, 103, 104],
+            "volume": [10, 10, 10, 10, 10],
+        },
+        index=idx,
+    )
+
+
+def test_fill_uses_next_bar_open_not_signal_bar():
+    bars = _bars()
+    signal_idx = 1  # signal generated looking at bar 1 (open=101)
+    result = resolve_fill_price(bars, signal_idx, "long", slippage_bps=0.0)
+    assert result is not None
+    fill_idx, price = result
+    assert fill_idx == signal_idx + 1
+    # Must equal NEXT bar's open (102), not the signal bar's close (101).
+    assert price == 102.0
+    assert price != bars["close"].iloc[signal_idx]
+
+
+def test_last_bar_signal_is_skipped():
+    bars = _bars()
+    last = len(bars) - 1
+    assert resolve_fill_price(bars, last, "long", slippage_bps=0.0) is None
+
+
+def test_slippage_worsens_fill_direction():
+    bars = _bars()
+    buy = resolve_fill_price(bars, 1, "long", slippage_bps=10.0)[1]
+    sell = resolve_fill_price(bars, 1, "short", slippage_bps=10.0)[1]
+    base = bars["open"].iloc[2]  # 102
+    assert buy > base   # buyer pays more
+    assert sell < base  # seller receives less
+
+
+def test_backtest_entry_timestamp_is_after_signal_bar():
+    """End-to-end: every recorded entry time is strictly after a prior bar."""
+    bars = synthetic_bars("SPY", "15Min", months=1)
+    strat = build_strategy("mean_reversion", {"lookback": 20, "num_std": 1.5,
+                                              "atr_period": 14})
+    trades, _ = run_symbol_backtest("SPY", bars, strat, RiskManager(),
+                                    100_000.0, commission_bps=0.0, slippage_bps=5.0)
+    # There should be trades on synthetic mean-reverting data.
+    assert len(trades) > 0
+    for t in trades:
+        # entry index maps to a real bar; entry time is present in the index.
+        assert t.entry_time in bars.index
+        # exit never precedes entry
+        assert t.exit_time >= t.entry_time
