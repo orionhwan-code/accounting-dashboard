@@ -129,6 +129,17 @@ class Engine:
 
             bars = get_bars(symbol, acfg["timeframe"],
                             months=2, asset_class=asset_class)
+
+            # Rule 4: HARD STOP, no exceptions. Before looking at any strategy
+            # signal, check whether an open position has breached its stop
+            # (trailing stops are ratcheted here too) and flatten it if so.
+            stop_action = self._check_stop(symbol, bars, asset_class)
+            if stop_action is not None:
+                label, placed = stop_action
+                decisions[symbol] = label
+                orders += 1 if placed else 0
+                continue
+
             side = self.portfolio.sides().get(symbol)
             sig = self.strategies[symbol].generate(symbol, bars, side)
 
@@ -148,6 +159,51 @@ class Engine:
         self.portfolio.record_daily_pnl(self.decision.mode)
         self.portfolio.save_state()
         self._heartbeat(decisions, orders)
+
+    def _check_stop(self, symbol, bars, asset_class):
+        """Enforce the hard/trailing stop on an open position each cycle.
+
+        Ratchets a trailing stop in our favour, then closes the position if the
+        latest price has breached the stop. Returns (label, placed) when a stop
+        action was taken/previewed, or None when there is nothing to do (so the
+        caller falls through to the normal strategy signal).
+
+        NOTE: fills are market orders during trading hours — an overnight gap
+        through the stop exits at the next available price, not the stop level.
+        """
+        import math
+
+        pos = self.portfolio.positions.get(symbol)
+        if pos is None or len(bars) == 0:
+            return None
+
+        price = float(bars["close"].iloc[-1])
+        strat = self.strategies[symbol]
+
+        # Ratchet trailing stop (breakout/trend) — only ever tighten in our favour.
+        if hasattr(strat, "trailing_stop"):
+            atr_val = float(atr(bars, self.cfg["risk"]["atr_period"]).iloc[-1])
+            if not math.isnan(atr_val):
+                new_stop = strat.trailing_stop(pos.side, price, atr_val)
+                pos.stop = (max(pos.stop, new_stop) if pos.side == "long"
+                            else min(pos.stop, new_stop))
+
+        breached = (pos.side == "long" and price <= pos.stop) or \
+                   (pos.side == "short" and price >= pos.stop)
+        if not breached:
+            return None
+
+        exit_side = "sell" if pos.side == "long" else "buy"
+        self._log_line(f"{symbol}: STOP HIT @ {price:.2f} (stop {pos.stop:.2f}) "
+                       f"— flattening {pos.side}")
+        result = self.broker.place_order(symbol, exit_side, pos.qty, asset_class)
+        self._log_line(f"  order -> {result.detail}")
+        if result.submitted:
+            trade = self.portfolio.close_position(symbol, price)
+            if trade:
+                self._log_line(f"  realized P&L ${trade.pnl:,.2f}")
+            return "STOP-hit", True
+        return ("STOP-dry" if result.dry_run else "stop-fail"), False
 
     def _heartbeat(self, decisions: dict, orders: int) -> None:
         """One-line proof-of-life summary printed at the end of every cycle."""

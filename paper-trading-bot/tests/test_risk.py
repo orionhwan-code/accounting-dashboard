@@ -1,10 +1,14 @@
 """
 Tests for the risk controls: 1% sizing, ATR-driven size, correlation filter,
-and the 10% drawdown circuit breaker with restart-safe peak persistence.
+the 10% drawdown circuit breaker with restart-safe peak persistence, and
+live-loop hard/trailing stop enforcement.
 """
 import json
 import os
 
+import pandas as pd
+
+from main import Engine
 from portfolio import Portfolio
 from risk.manager import RiskManager
 
@@ -69,6 +73,101 @@ def test_peak_equity_persists_across_restart(tmp_path):
                     trades_csv=str(tmp_path / "t.csv"),
                     daily_pnl_csv=str(tmp_path / "d.csv"))
     assert pf2.peak_equity == 120_000.0
+
+
+# --------------------------------------------------------------------------- #
+# Live-loop hard/trailing stop enforcement
+# --------------------------------------------------------------------------- #
+class _StubResult:
+    def __init__(self, submitted, dry_run=False):
+        self.submitted = submitted
+        self.dry_run = dry_run
+        self.detail = "stub"
+
+
+class _StubBroker:
+    """A broker that pretends every order fills, with no network."""
+    def __init__(self, submitted=True):
+        self._submitted = submitted
+
+    def place_order(self, symbol, side, qty, asset_class="us_equity"):
+        return _StubResult(self._submitted, dry_run=not self._submitted)
+
+
+def _engine(tmp_path, submitted=True):
+    cfg = {
+        "account": {"starting_equity": 100_000.0},
+        "risk": {"risk_per_trade": 0.01, "max_drawdown": 0.10, "atr_period": 14},
+        "assets": {
+            "BTC/USD": {"strategy": "breakout", "asset_class": "crypto",
+                        "timeframe": "1Hour",
+                        "params": {"channel": 20, "volume_mult": 1.5,
+                                   "atr_stop_mult": 2.0}},
+        },
+        "correlation_filter": {"enabled": True},
+        "files": {"trades_csv": str(tmp_path / "t.csv"),
+                  "daily_pnl_csv": str(tmp_path / "d.csv"),
+                  "state_file": str(tmp_path / "state.json"),
+                  "results_dir": str(tmp_path / "results")},
+    }
+    eng = Engine(cfg, live_flag=False, dry_run=not submitted)
+    eng.broker = _StubBroker(submitted=submitted)
+    return eng
+
+
+def _flat_bars(last_close, n=60, band=1.0):
+    """Bars with a constant close but a real high/low band, so ATR > 0
+    (a zero-volatility series would make the trailing stop equal the price)."""
+    idx = pd.date_range("2025-01-01", periods=n, freq="1h", tz="UTC")
+    closes = [last_close] * n
+    return pd.DataFrame({
+        "open": closes, "high": [last_close + band] * n,
+        "low": [last_close - band] * n, "close": closes,
+        "volume": [10.0] * n,
+    }, index=idx)
+
+
+def test_live_loop_closes_long_when_price_breaches_stop(tmp_path):
+    eng = _engine(tmp_path, submitted=True)
+    eng.portfolio.open_position("BTC/USD", "long", qty=1.0, entry=110.0, stop=100.0)
+    bars = _flat_bars(95.0)                      # price below the 100 stop
+    action = eng._check_stop("BTC/USD", bars, "crypto")
+    assert action is not None
+    label, placed = action
+    assert placed is True and label == "STOP-hit"
+    assert "BTC/USD" not in eng.portfolio.positions   # flattened
+
+
+def test_live_loop_keeps_position_when_stop_not_breached(tmp_path):
+    eng = _engine(tmp_path, submitted=True)
+    # far-above stop and flat price so the trailing ratchet can't lift it to price
+    eng.portfolio.open_position("BTC/USD", "long", qty=1.0, entry=110.0, stop=90.0)
+    bars = _flat_bars(111.0)
+    action = eng._check_stop("BTC/USD", bars, "crypto")
+    assert action is None
+    assert "BTC/USD" in eng.portfolio.positions       # still open
+
+
+def test_trailing_stop_only_ratchets_in_our_favour(tmp_path):
+    eng = _engine(tmp_path, submitted=True)
+    eng.portfolio.open_position("BTC/USD", "long", qty=1.0, entry=100.0, stop=90.0)
+    # a much higher price should lift the long's stop upward (never down)
+    eng._check_stop("BTC/USD", _flat_bars(200.0), "crypto")
+    lifted = eng.portfolio.positions["BTC/USD"].stop
+    assert lifted > 90.0
+    # a later lower (but not breaching) price must NOT lower the stop back
+    eng._check_stop("BTC/USD", _flat_bars(199.0), "crypto")
+    assert eng.portfolio.positions["BTC/USD"].stop >= lifted
+
+
+def test_dry_run_previews_stop_without_closing(tmp_path):
+    eng = _engine(tmp_path, submitted=False)          # dry-run broker
+    eng.portfolio.open_position("BTC/USD", "long", qty=1.0, entry=110.0, stop=100.0)
+    action = eng._check_stop("BTC/USD", _flat_bars(95.0), "crypto")
+    assert action is not None
+    label, placed = action
+    assert placed is False and label == "STOP-dry"
+    assert "BTC/USD" in eng.portfolio.positions       # not actually closed
 
 
 def test_stopped_state_persists_until_resume(tmp_path):

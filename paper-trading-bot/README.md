@@ -37,7 +37,12 @@ built to follow the order that matters: **backtest → 2 weeks of paper trading 
    larger positions and volatile assets get smaller ones — the **dollar risk stays constant**.
 3. **Correlation filter.** If SPY *and* QQQ are both long, a new BTC/USD long is blocked.
 4. **Hard stop, no exceptions.** Every position carries the stop it opened with.
-   The bot never widens, removes, or "gives it room."
+   The bot never widens, removes, or "gives it room." Both the backtest **and**
+   the live/paper loop check the stop every cycle (ratcheting trailing stops in
+   your favour) and flatten the position the moment price breaches it — so live
+   behaviour matches the backtest. (Fills are market orders during trading
+   hours; an overnight gap through the stop exits at the next price, not the
+   stop level.)
 5. **10% max-drawdown circuit breaker.** At 10% below peak equity the bot cancels
    orders, flattens positions, and sets state `STOPPED`. It stays STOPPED until a
    human runs `resume`. Peak equity is persisted, so a restart never resets the baseline.
