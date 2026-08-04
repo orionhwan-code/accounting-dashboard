@@ -138,9 +138,12 @@ python main.py resume             # 다시 RUNNING (이 명령 전엔 자동 재
 python main.py paper --dry-run
 ```
 - `MODE: PAPER (safe)` + `DRY-RUN: order not sent` 확인
-- **미국 장 마감 시간이면** `SPY: market closed, skipping`이 정상.
-  ETF는 장중에만, **BTC/USD는 24시간**이라 BTC만 평가될 수 있음.
-- BTC가 "hold"면 아무것도 안 뜨는 게 정상 (신호 없음).
+- 매 사이클 끝에 **하트비트 한 줄**이 뜹니다 — 봇이 살아있다는 증거:
+  ```
+  [PAPER] cycle done @ 05:08 UTC — SPY=closed-mkt QQQ=closed-mkt BTC/USD=hold GLD=closed-mkt USO=closed-mkt | orders=0 | equity $100,000.00
+  ```
+  `closed-mkt`=장 마감(ETF는 장중만), `hold`=신호 없음, `OPEN-long`/`CLOSE`=주문.
+  ETF는 장중에만, **BTC/USD는 24시간**이라 마감 시간엔 BTC만 평가됩니다.
 
 모의계좌에 한 번 실행 → 상태:
 ```bash
@@ -194,5 +197,5 @@ python main.py paper       # 연속 루프. 끄기: Ctrl-C
 | `Activate.ps1` 빨간 오류 | `Set-ExecutionPolicy -Scope Process -Bypass` 후 재시도 |
 | `account`가 프록시/403으로 죽음 | `.env`에 예시 placeholder가 남아있음 → 진짜 키로 교체 |
 | `Status is not ACTIVE` 경고 (연결은 됐는데) | 구버전 버그. `git pull`로 최신 코드 받기 |
-| dry-run에 BTC 줄이 안 보임 | 정상. "hold"는 출력 안 함 |
-| ETF가 계속 "market closed" | 정상. 미국 장 시간에만 평가됨 |
+| 매 사이클 로그가 조용함 | 이제 사이클 끝마다 하트비트 한 줄이 뜸 (BTC=hold 등) |
+| ETF가 계속 `closed-mkt` | 정상. 미국 장 시간에만 평가됨 |

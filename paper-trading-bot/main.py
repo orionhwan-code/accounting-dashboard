@@ -118,11 +118,13 @@ class Engine:
             return
 
         equity = self.portfolio.equity
+        decisions: dict[str, str] = {}   # per-symbol outcome for the heartbeat
+        orders = 0
         for symbol, acfg in self.cfg["assets"].items():
             asset_class = acfg.get("asset_class", "us_equity")
             # Schedule split: equities only when US market open; crypto 24/7.
             if not self.broker.is_market_open(asset_class):
-                self._log_line(f"{symbol}: market closed, skipping.")
+                decisions[symbol] = "closed-mkt"
                 continue
 
             bars = get_bars(symbol, acfg["timeframe"],
@@ -131,42 +133,59 @@ class Engine:
             sig = self.strategies[symbol].generate(symbol, bars, side)
 
             if sig.action == "hold":
+                decisions[symbol] = "hold"
                 continue
 
             if sig.action == "close" and symbol in self.portfolio.positions:
-                self._execute_close(symbol, sig, asset_class)
+                label, placed = self._execute_close(symbol, sig, asset_class)
             elif sig.action == "open" and symbol not in self.portfolio.positions:
-                self._execute_open(symbol, sig, asset_class, equity)
+                label, placed = self._execute_open(symbol, sig, asset_class, equity)
+            else:
+                label, placed = "hold", False
+            decisions[symbol] = label
+            orders += 1 if placed else 0
 
         self.portfolio.record_daily_pnl(self.decision.mode)
         self.portfolio.save_state()
+        self._heartbeat(decisions, orders)
 
-    def _execute_open(self, symbol, sig, asset_class, equity) -> None:
+    def _heartbeat(self, decisions: dict, orders: int) -> None:
+        """One-line proof-of-life summary printed at the end of every cycle."""
+        from datetime import datetime, timezone
+        stamp = datetime.now(timezone.utc).strftime("%H:%M UTC")
+        parts = " ".join(f"{s}={d}" for s, d in decisions.items())
+        self._log_line(f"cycle done @ {stamp} — {parts} | orders={orders} "
+                       f"| equity ${self.portfolio.equity:,.2f}")
+
+    def _execute_open(self, symbol, sig, asset_class, equity):
+        """Returns (label, placed) for the heartbeat summary."""
         # Rule 3: correlation filter.
         if self.risk.correlation_block(symbol, sig.side, self.portfolio.sides()):
             self._log_line(f"{symbol}: BLOCKED by correlation filter "
                            "(SPY & QQQ both long).")
-            return
+            return "blocked-corr", False
         if sig.stop is None:
-            return
+            return "skip-nostop", False
         sizing = self.risk.position_size(equity, sig.price, sig.stop,
                                          allow_fractional=asset_class == "crypto")
         if not sizing.ok:
             self._log_line(f"{symbol}: skip open — {sizing.reason}.")
-            return
+            return "skip-size", False
 
         self._log_line(
             f"{symbol}: OPEN {sig.side} qty={sizing.qty:g} @≈{sig.price:.2f} "
             f"stop={sig.stop:.2f} risk=${sizing.risk_amount:.2f} ({sig.reason})")
         result = self.broker.place_order(symbol, sig.side, sizing.qty, asset_class)
         self._log_line(f"  order -> {result.detail}")
-        if result.submitted or self.dry_run:
+        if result.submitted:
             # Track intended position (paper broker confirms fills async in reality).
-            if result.submitted:
-                self.portfolio.open_position(symbol, sig.side, sizing.qty,
-                                             sig.price, sig.stop)
+            self.portfolio.open_position(symbol, sig.side, sizing.qty,
+                                         sig.price, sig.stop)
+            return f"OPEN-{sig.side}", True
+        return ("dry-open" if result.dry_run else "open-fail"), False
 
-    def _execute_close(self, symbol, sig, asset_class) -> None:
+    def _execute_close(self, symbol, sig, asset_class):
+        """Returns (label, placed) for the heartbeat summary."""
         pos = self.portfolio.positions[symbol]
         exit_side = "sell" if pos.side == "long" else "buy"
         self._log_line(f"{symbol}: CLOSE {pos.side} qty={pos.qty:g} ({sig.reason})")
@@ -176,6 +195,8 @@ class Engine:
             trade = self.portfolio.close_position(symbol, sig.price)
             if trade:
                 self._log_line(f"  realized P&L ${trade.pnl:,.2f}")
+            return "CLOSE", True
+        return ("dry-close" if result.dry_run else "close-fail"), False
 
 
 # --------------------------------------------------------------------------- #
