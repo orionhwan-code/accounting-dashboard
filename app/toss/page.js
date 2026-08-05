@@ -1,4 +1,5 @@
 import TossInvest from "@/components/TossInvest";
+import TossScanner from "@/components/TossScanner";
 
 export const metadata = {
   title: "토스증권 투자 보드",
@@ -20,8 +21,9 @@ export default function TossPage() {
       </header>
 
       {/* 본문 */}
-      <div className="max-w-5xl mx-auto px-4 py-6">
+      <div className="max-w-5xl mx-auto px-4 py-6 space-y-8">
         <TossInvest />
+        <TossScanner />
       </div>
 
       <footer className="max-w-5xl mx-auto px-4 py-8 text-center text-[11px] text-slate-400">
