@@ -74,6 +74,7 @@ export default function TossInvest() {
   const [prevClose, setPrevClose] = useState({}); // symbol -> 전일종가
   const prevCloseRef = useRef({});
   const [hideHoldings, setHideHoldings] = useState(false);
+  const [symbolWarn, setSymbolWarn] = useState(false); // 유효하지 않은 종목 입력 감지
 
   // 블록 순서 / 배치 편집
   const [order, setOrder] = useState(DEFAULT_ORDER);
@@ -101,39 +102,46 @@ export default function TossInvest() {
     setStatus("loading");
     setErrorMsg("");
     try {
-      const pr = await fetch(`/api/toss/prices?symbols=${encodeURIComponent(watchInput)}`).then((r) => r.json());
-      if (!pr.ok) {
-        if (pr.reason === "no-credentials") { setStatus("no-credentials"); return; }
-        throw new Error(pr.message || pr.reason || "시세 조회 실패");
-      }
-      setPrices(pr.result || []);
+      // 관심종목은 종목코드/티커만 유효 (한글명 등은 API가 거부) → 유효한 것만 조회
+      const wanted = watchInput.split(",").map((s) => s.trim()).filter(Boolean);
+      const validSyms = wanted.filter((s) => /^[A-Za-z0-9.\-]+$/.test(s));
+      setSymbolWarn(validSyms.length !== wanted.length);
 
-      const missing = (pr.result || []).map((p) => p.symbol).filter((s) => !namesRef.current[s]);
-      if (missing.length) {
-        const st = await fetch(`/api/toss/stocks?symbols=${encodeURIComponent(missing.join(","))}`).then((r) => r.json());
-        if (st.ok) {
-          const add = {};
-          (st.result || []).forEach((x) => { if (x.name) add[x.symbol] = x.name; });
-          namesRef.current = { ...namesRef.current, ...add };
-          setNames({ ...namesRef.current });
+      let pr = { ok: true, result: [] };
+      if (validSyms.length) {
+        pr = await fetch(`/api/toss/prices?symbols=${encodeURIComponent(validSyms.join(","))}`).then((r) => r.json());
+      }
+      if (!pr.ok && pr.reason === "no-credentials") { setStatus("no-credentials"); return; }
+      if (pr.ok) {
+        setPrices(pr.result || []);
+
+        const missing = (pr.result || []).map((p) => p.symbol).filter((s) => !namesRef.current[s]);
+        if (missing.length) {
+          const st = await fetch(`/api/toss/stocks?symbols=${encodeURIComponent(missing.join(","))}`).then((r) => r.json());
+          if (st.ok) {
+            const add = {};
+            (st.result || []).forEach((x) => { if (x.name) add[x.symbol] = x.name; });
+            namesRef.current = { ...namesRef.current, ...add };
+            setNames({ ...namesRef.current });
+          }
         }
-      }
 
-      // 전일종가 조회 (등락률 계산용) — 심볼별 1회만, 세션 캐시
-      const needPrev = (pr.result || []).map((p) => p.symbol).filter((s) => !(s in prevCloseRef.current));
-      if (needPrev.length) {
-        const results = await Promise.all(needPrev.map((sym) =>
-          fetch(`/api/toss/candles?symbol=${encodeURIComponent(sym)}&interval=1d&count=2`)
-            .then((r) => r.json()).then((j) => [sym, j]).catch(() => [sym, null])
-        ));
-        const add = {};
-        results.forEach(([sym, j]) => {
-          const c = j?.ok ? j.result?.candles : null;
-          if (c && c.length >= 2) add[sym] = Number(c[1].closePrice);
-          else if (c && c.length === 1) add[sym] = Number(c[0].closePrice);
-        });
-        prevCloseRef.current = { ...prevCloseRef.current, ...add };
-        setPrevClose({ ...prevCloseRef.current });
+        // 전일종가 조회 (등락률 계산용) — 심볼별 1회만, 세션 캐시
+        const needPrev = (pr.result || []).map((p) => p.symbol).filter((s) => !(s in prevCloseRef.current));
+        if (needPrev.length) {
+          const results = await Promise.all(needPrev.map((sym) =>
+            fetch(`/api/toss/candles?symbol=${encodeURIComponent(sym)}&interval=1d&count=2`)
+              .then((r) => r.json()).then((j) => [sym, j]).catch(() => [sym, null])
+          ));
+          const add = {};
+          results.forEach(([sym, j]) => {
+            const c = j?.ok ? j.result?.candles : null;
+            if (c && c.length >= 2) add[sym] = Number(c[1].closePrice);
+            else if (c && c.length === 1) add[sym] = Number(c[0].closePrice);
+          });
+          prevCloseRef.current = { ...prevCloseRef.current, ...add };
+          setPrevClose({ ...prevCloseRef.current });
+        }
       }
 
       const acc = await fetch(`/api/toss/accounts`).then((r) => r.json());
@@ -391,6 +399,9 @@ export default function TossInvest() {
               <button onClick={runSearch} className="text-xs px-2.5 py-1.5 rounded-lg bg-brand-500 text-white font-semibold hover:opacity-90">조회</button>
             </div>
           </div>
+          {symbolWarn && (
+            <p className="text-[11px] text-amber-600 mb-2">종목코드/티커만 인식돼요 (한글명 제외). 예: 삼성전기=009150, 삼성전자=005930, AAPL</p>
+          )}
           <div className="grid sm:grid-cols-3 gap-3">
             {prices.map((p) => {
               const prev = prevClose[p.symbol];
