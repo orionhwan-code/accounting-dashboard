@@ -155,6 +155,11 @@ export default function TossScanner() {
           ) : (
             <p className="text-sm text-slate-500">현재 신호 종목 없음. (조건을 만족하는 종목이 없거나 장 마감/거래 한산)</p>
           )}
+          {rows.some((r) => r.note === "error") && (
+            <p className="text-[11px] text-rose-600 break-all mt-2">
+              조회 오류: {rows.find((r) => r.note === "error")?.message || "알 수 없음"}
+            </p>
+          )}
         </Card>
       )}
 

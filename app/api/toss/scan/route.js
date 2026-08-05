@@ -75,7 +75,7 @@ export async function GET(req) {
   const lookback = Math.max(2, Number(searchParams.get("lookback")) || 5);
 
   try {
-    const result = await mapPool(symbols, 5, (sym) => scanOne(sym, volMult, askRatio, lookback));
+    const result = await mapPool(symbols, 3, (sym) => scanOne(sym, volMult, askRatio, lookback));
     // 신호 우선 → 거래량 급증 순 정렬
     result.sort((a, b) => (Number(b.signal) - Number(a.signal)) || ((b.volSurge || 0) - (a.volSurge || 0)));
     return Response.json({ ok: true, params: { volMult, askRatio, lookback }, count: symbols.length, result });
