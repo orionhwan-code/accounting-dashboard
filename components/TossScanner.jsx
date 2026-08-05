@@ -33,6 +33,8 @@ export default function TossScanner() {
   const [errorMsg, setErrorMsg] = useState("");
   const [scannedAt, setScannedAt] = useState(null);
   const [autoSec, setAutoSec] = useState(0);
+  const [names, setNames] = useState({});
+  const namesRef = useRef({});
 
   // 복원
   useEffect(() => {
@@ -56,6 +58,18 @@ export default function TossScanner() {
       setRows(res.result || []);
       setScannedAt(new Date());
       setStatus("ok");
+
+      // 한글 종목명 조회 (신규 심볼만 캐시)
+      const missing = (res.result || []).map((r) => r.symbol).filter((s) => s && !namesRef.current[s]);
+      if (missing.length) {
+        const st = await fetch(`/api/toss/stocks?symbols=${encodeURIComponent(missing.join(","))}`).then((r) => r.json());
+        if (st.ok) {
+          const add = {};
+          (st.result || []).forEach((x) => { if (x.name) add[x.symbol] = x.name; });
+          namesRef.current = { ...namesRef.current, ...add };
+          setNames({ ...namesRef.current });
+        }
+      }
     } catch (e) {
       setErrorMsg(String(e.message ?? e)); setStatus("error");
     }
@@ -162,7 +176,9 @@ export default function TossScanner() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.symbol} className={`border-b border-slate-50 ${r.signal ? "bg-emerald-50/60" : ""}`}>
-                    <td className="py-2 pr-3 font-semibold text-slate-800">{r.symbol}
+                    <td className="py-2 pr-3">
+                      <span className="font-semibold text-slate-800">{names[r.symbol] || r.symbol}</span>
+                      {names[r.symbol] && <span className="ml-1 text-[11px] text-slate-400">{r.symbol}</span>}
                       {r.note && <span className="ml-1 text-[11px] text-slate-400">({r.note === "no-data" ? "데이터없음" : "오류"})</span>}
                     </td>
                     <td className="py-2 pr-3 text-right text-slate-600">{r.close != null ? money(r.close, r.currency) : "-"}</td>
