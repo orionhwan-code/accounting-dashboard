@@ -1,19 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card, SectionTitle } from "./ui";
 import { useData } from "@/lib/store";
 import { EditableText, EditableSelect, DeleteButton, AddButton } from "./editable";
+import { parseWorkbook } from "@/lib/importExcel";
 
 const ROLE_OPTS = ["super", "user"];
 const ROLE_LABEL = { super: "관리자", user: "일반" };
 
 export default function UserAdmin() {
-  const { data, edit, updateItem, addItem, removeItem, role } = useData();
+  const { data, edit, updateItem, addItem, removeItem, role, importData } = useData();
   const users = data.users || [];
   const [show, setShow] = useState(false); // 비밀번호 표시 여부
   const up = (id, key) => (v) => updateItem("users", id, key, v);
   const isAdmin = role === "super" || role === "admin";
+
+  const fileRef = useRef(null);
+  const [importMsg, setImportMsg] = useState("");
+  const onFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setImportMsg("파일 읽는 중…");
+    try {
+      const buf = await f.arrayBuffer();
+      const { data: parsed, counts } = parseWorkbook(buf);
+      const keys = Object.keys(parsed);
+      if (!keys.length) { setImportMsg("⚠️ 인식할 수 있는 시트(인차지배정안·감사총괄·스케줄 등)를 찾지 못했습니다."); return; }
+      const summary = `감사 ${counts.audit || 0} · 감사총괄 ${counts.overview || 0} · 공시 ${counts.disclosure || 0} · 타임시트 ${counts.timesheet || 0} · 일정 ${counts.schedule || 0}건`;
+      if (!window.confirm(`이 엑셀 내용으로 대시보드를 덮어씁니다.\n\n${summary}\n\n(공지·인별 입력·변경이력·계정은 유지됩니다.)\n계속할까요?`)) { setImportMsg(""); return; }
+      importData(parsed);
+      setImportMsg(`✅ 가져오기 완료 — ${summary}`);
+    } catch (err) {
+      setImportMsg("⚠️ 파일을 읽지 못했습니다. .xlsx 원본인지 확인해 주세요.");
+    }
+  };
 
   if (!isAdmin) {
     return (
@@ -36,6 +58,24 @@ export default function UserAdmin() {
           </button>
         }
       />
+
+      {/* 엑셀에서 가져오기 (한 방향) */}
+      <div className="mb-5 rounded-xl border border-dashed border-brand-200 bg-brand-50/40 p-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <div className="text-sm font-bold text-slate-800">📥 엑셀에서 가져오기</div>
+            <div className="text-xs text-slate-500 mt-0.5">원본 스케줄 엑셀(.xlsx)을 올리면 감사·감사총괄·공시·타임시트·일정을 갱신합니다 (엑셀 → 대시보드, 한 방향).</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={onFile} />
+            <button onClick={() => fileRef.current?.click()} className="px-3.5 py-2 rounded-lg text-sm font-semibold bg-brand-500 text-white hover:bg-brand-600 whitespace-nowrap">
+              엑셀 파일 선택
+            </button>
+          </div>
+        </div>
+        {importMsg && <div className="text-xs mt-2 text-slate-600">{importMsg}</div>}
+      </div>
+
       <div className="overflow-x-auto -mx-1">
         <table className="w-full text-sm" style={{ minWidth: 560 }}>
           <thead>

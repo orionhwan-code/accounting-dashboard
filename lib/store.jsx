@@ -196,6 +196,15 @@ export function DataProvider({ children }) {
 
   const clearLog = () => setData((d) => ({ ...d, changelog: [] }));
 
+  // 엑셀에서 가져온 데이터로 해당 섹션들 교체 (한 방향 import)
+  const importData = (partial) =>
+    setData((d) => {
+      const next = { ...d, ...partial };
+      const secs = Object.keys(partial).map((k) => SECTION_LABEL[k] || k).join(", ");
+      next.changelog = appendLog(d, "가져오기", `엑셀에서 갱신: ${secs}`, null);
+      return next;
+    });
+
   const reset = () => {
     setData(BASE);
     try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) { /* 무시 */ }
@@ -203,7 +212,7 @@ export function DataProvider({ children }) {
 
   return (
     <DataContext.Provider
-      value={{ data, edit, setEdit, sync, userName, setUser, role, updateFirm, updateItem, updateNested, addItem, removeItem, moveNav, reorderNav, clearLog, reset, loaded }}
+      value={{ data, edit, setEdit, sync, userName, setUser, role, updateFirm, updateItem, updateNested, addItem, removeItem, moveNav, reorderNav, clearLog, importData, reset, loaded }}
     >
       {children}
     </DataContext.Provider>
